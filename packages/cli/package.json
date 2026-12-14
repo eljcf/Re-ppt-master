@@ -1,0 +1,31 @@
+{
+  "name": "@re-ppt-master/cli",
+  "version": "0.1.0",
+  "description": "Unified PTC host CLI supporting inspect, inline/stdin exec with default atomic commit, offline doc search, build, and fallback",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/eljcf/re-ppt-master.git"
+  },
+  "type": "module",
+  "bin": {
+    "re-ppt": "./dist/bin.js"
+  },
+  "exports": {
+    ".": {
+      "@re-ppt-master/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "@re-ppt-master/doc-index": "workspace:*",
+    "@re-ppt-master/runtime": "workspace:*",
+    "@re-ppt-master/slidetree": "workspace:*"
+  }
+}

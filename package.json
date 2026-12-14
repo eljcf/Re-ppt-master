@@ -1,0 +1,34 @@
+{
+  "name": "re-ppt-master",
+  "version": "0.1.0",
+  "private": true,
+  "description": "PTC + Slide Script (SlidesApp) native PPTX generation & lossless editing engine, CLI, MCP Server, and Agent Skill",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/eljcf/re-ppt-master.git"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "build": "tsc -b packages/script-api packages/slidetree packages/adapter-ooxml packages/compiler-svg packages/doc-index packages/runtime packages/cli packages/mcp-server",
+    "typecheck": "pnpm run build && tsc --noEmit -p tests/tsconfig.json && tsc --noEmit -p benchmarks/tsconfig.json",
+    "test": "vitest run",
+    "clean": "tsc -b --clean packages/script-api packages/slidetree packages/adapter-ooxml packages/compiler-svg packages/doc-index packages/runtime packages/cli packages/mcp-server"
+  },
+  "devDependencies": {
+    "@re-ppt-master/adapter-ooxml": "workspace:*",
+    "@re-ppt-master/cli": "workspace:*",
+    "@re-ppt-master/compiler-svg": "workspace:*",
+    "@re-ppt-master/doc-index": "workspace:*",
+    "@re-ppt-master/mcp-server": "workspace:*",
+    "@re-ppt-master/runtime": "workspace:*",
+    "@re-ppt-master/script-api": "workspace:*",
+    "@re-ppt-master/slidetree": "workspace:*",
+    "@types/node": "^22.10.0",
+    "typescript": "^5.7.2",
+    "vitest": "^3.0.5"
+  }
+}

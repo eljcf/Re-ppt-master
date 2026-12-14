@@ -1,0 +1,70 @@
+re-ppt-master
+Copyright (c) 2026 eljcf and re-ppt-master contributors
+Licensed under the MIT License.
+
+================================================================================
+Upstream Attribution & Architectural Lineage
+================================================================================
+
+This project (re-ppt-master) is a ground-up architectural refactoring built upon
+the design concepts, template taxonomy, and SVG-to-DrawingML compilation assets
+of the open-source project "ppt-master" created by Hugo He:
+
+  Upstream Repository: https://github.com/hugohe3/ppt-master
+  Original Author:     Hugo He
+  Original Copyright:  Copyright (c) 2025-2026 Hugo He
+  Original License:    MIT License
+
+1. Inherited Concepts & Compiler Capabilities from upstream ppt-master:
+   - Template taxonomy (`brand`, `layout`, `deck`, and `style` design specs) and
+     visual component paradigms (charts, tables, icons).
+   - Controlled SVG-to-native-DrawingML compilation mapping (`svg_to_pptx`),
+     covering editable vector shapes, 187 Office preset geometries, native
+     charts with embedded workbooks, semantic tables, offline LaTeX-to-OMML
+     math formulas, object animations, and slide transitions.
+   - Static layout quality contracts (`svg_quality`) and OPC package integrity
+     verification rules.
+
+2. Architectural Refactoring Introduced by re-ppt-master:
+   - Full-stack TypeScript monorepo (`@re-ppt-master/*`) enforcing a strict
+     four-layer unidirectional architecture.
+   - Programmatic Tool Calling (PTC) execution model with an engine-agnostic,
+     Google Apps Script (`SlidesApp`) style synchronous JavaScript API in `pt`
+     coordinates (`@re-ppt-master/script-api`) and explicit generation
+     namespaces (`DeckBuilder`, `TemplateRegistry`).
+   - Accessibility-Tree-inspired compact `SlideTree` text snapshot format
+     (`@re-ppt-master/slidetree`) and AST-derived offline API search with
+     BM25F + RRF ranking and misguess correction (`@re-ppt-master/doc-index`).
+   - Lossless native OOXML DOM mutation engine (`@re-ppt-master/adapter-ooxml`)
+     and progressive `SvgCompilerPort` bridge (`@re-ppt-master/compiler-svg`),
+     unified under a QuickJS-ng WASM sandbox and Git-like atomic `Workspace`
+     state machine with automatic post-save readback verification
+     (`@re-ppt-master/runtime`).
+   - Minimalist CLI (`re-ppt` supporting inline `-e` and `-` stdin) and 5-tool
+     Code Mode `stdio` MCP Server (`@re-ppt-master/mcp-server`).
+
+================================================================================
+Original Upstream MIT License Notice (hugohe3/ppt-master)
+================================================================================
+
+MIT License
+
+Copyright (c) 2025-2026 Hugo He
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

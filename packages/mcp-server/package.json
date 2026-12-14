@@ -1,0 +1,31 @@
+{
+  "name": "@re-ppt-master/mcp-server",
+  "version": "0.1.0",
+  "description": "Layer 1 Code Mode MCP Server exposing strictly 5 meta-tools over stdio",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/eljcf/re-ppt-master.git"
+  },
+  "type": "module",
+  "bin": {
+    "re-ppt-mcp": "./dist/bin.js"
+  },
+  "exports": {
+    ".": {
+      "@re-ppt-master/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "@re-ppt-master/doc-index": "workspace:*",
+    "@re-ppt-master/runtime": "workspace:*",
+    "@re-ppt-master/slidetree": "workspace:*"
+  }
+}

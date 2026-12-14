@@ -1,0 +1,23 @@
+{
+  "name": "@re-ppt-master/slidetree",
+  "version": "0.1.0",
+  "description": "Compact 2-space indented SlideTree formatter with global pt coordinates and compact --fields slicing",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/eljcf/re-ppt-master.git"
+  },
+  "type": "module",
+  "exports": {
+    ".": {
+      "@re-ppt-master/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist"
+  ]
+}

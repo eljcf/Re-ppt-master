@@ -1,0 +1,29 @@
+{
+  "name": "@re-ppt-master/runtime",
+  "version": "0.1.0",
+  "description": "Layer 4 QuickJS-ng WASM sandbox port and isolated Workspace Git-like atomic commit state machine",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/eljcf/re-ppt-master.git"
+  },
+  "type": "module",
+  "exports": {
+    ".": {
+      "@re-ppt-master/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "@re-ppt-master/adapter-ooxml": "workspace:*",
+    "@re-ppt-master/compiler-svg": "workspace:*",
+    "@re-ppt-master/script-api": "workspace:*",
+    "@re-ppt-master/slidetree": "workspace:*"
+  }
+}

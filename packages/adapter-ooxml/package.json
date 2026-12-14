@@ -1,0 +1,27 @@
+{
+  "name": "@re-ppt-master/adapter-ooxml",
+  "version": "0.1.0",
+  "description": "Layer 3 native OOXML editing adapter: pt <-> EMU conversion, lossless snapshot cloning, and ordered Mutation collection",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/eljcf/re-ppt-master.git"
+  },
+  "type": "module",
+  "exports": {
+    ".": {
+      "@re-ppt-master/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "@re-ppt-master/script-api": "workspace:*",
+    "@re-ppt-master/slidetree": "workspace:*"
+  }
+}

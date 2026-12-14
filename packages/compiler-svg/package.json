@@ -1,0 +1,26 @@
+{
+  "name": "@re-ppt-master/compiler-svg",
+  "version": "0.1.0",
+  "description": "Layer 3 high-aesthetic SVG-to-DrawingML compiler port with Phase-1 Python bridge and Phase-2 pure TypeScript contracts plus brand/layout/deck template metadata",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/eljcf/re-ppt-master.git"
+  },
+  "type": "module",
+  "exports": {
+    ".": {
+      "@re-ppt-master/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "@re-ppt-master/script-api": "workspace:*"
+  }
+}

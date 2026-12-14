@@ -1,0 +1,20 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "types": ["node"]
+  },
+  "include": [
+    "./**/*.ts"
+  ],
+  "references": [
+    { "path": "../packages/script-api" },
+    { "path": "../packages/slidetree" },
+    { "path": "../packages/adapter-ooxml" },
+    { "path": "../packages/compiler-svg" },
+    { "path": "../packages/doc-index" },
+    { "path": "../packages/runtime" },
+    { "path": "../packages/cli" },
+    { "path": "../packages/mcp-server" }
+  ]
+}

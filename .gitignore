@@ -1,0 +1,15 @@
+# Dependencies
+node_modules/
+
+# Build outputs & TypeScript cache
+dist/
+*.tsbuildinfo
+
+# Test & coverage artifacts
+coverage/
+
+# macOS metadata
+.DS_Store
+
+# Local read-only upstream baseline checkout
+upstream/
