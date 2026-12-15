@@ -18,9 +18,13 @@
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "files": [
-    "dist"
+    "dist",
+    "assets"
   ],
   "dependencies": {
-    "@re-ppt-master/script-api": "workspace:*"
+    "@re-ppt-master/adapter-ooxml": "workspace:*",
+    "@re-ppt-master/script-api": "workspace:*",
+    "@xmldom/xmldom": "^0.9.12",
+    "fflate": "^0.8.4"
   }
 }

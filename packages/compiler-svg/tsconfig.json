@@ -10,6 +10,7 @@
     "src/**/*.ts"
   ],
   "references": [
-    { "path": "../script-api" }
+    { "path": "../script-api" },
+    { "path": "../adapter-ooxml" }
   ]
 }

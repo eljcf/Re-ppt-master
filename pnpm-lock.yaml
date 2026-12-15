@@ -71,9 +71,18 @@ importers:
 
   packages/compiler-svg:
     dependencies:
+      '@re-ppt-master/adapter-ooxml':
+        specifier: workspace:*
+        version: link:../adapter-ooxml
       '@re-ppt-master/script-api':
         specifier: workspace:*
         version: link:../script-api
+      '@xmldom/xmldom':
+        specifier: ^0.9.12
+        version: 0.9.12
+      fflate:
+        specifier: ^0.8.4
+        version: 0.8.4
 
   packages/doc-index:
     dependencies:
