@@ -22,15 +22,27 @@ type SlideTreeComputedStyle = NonNullable<SlideTreeShapeNode['style']>;
 type SlideTreeRunStyleSummary = NonNullable<SlideTreeComputedStyle['runs']>[number];
 type SlideTreeTableCellSnapshot = NonNullable<SlideTreeTableNode['cells']>[number];
 import { createBlankPptxBytes } from './blank-pptx.js';
-import { OoxmlDomMutator } from './dom-mutator.js';
+import { OoxmlDomMutator, type OoxmlResourceResolver } from './dom-mutator.js';
 import { type OoxmlBytesIntegrityReport, verifyPptxBytesIntegrity } from './integrity.js';
 import { OpcPackage } from './opc-package.js';
+import {
+  type GraftCompiledShapesOptions,
+  type GraftCompiledSlidesOptions,
+  graftCompiledShapesIntoSlideWithMutator,
+  graftCompiledSlidesWithMutator,
+} from './pptx-graft.js';
 import {
   customGeometryNameMap,
   parseOpcPackageToSnapshot,
   parsePptxToSnapshot,
 } from './snapshot-parser.js';
 import { boundsPtToEmu, type OoxmlBoundsEmu, ptToEmu } from './units.js';
+
+export type { OoxmlResourceResolver };
+
+export interface OoxmlReplicaOptions {
+  resourceResolver?: OoxmlResourceResolver;
+}
 
 export interface OoxmlRelationshipEntry {
   rId: string;
@@ -294,7 +306,12 @@ function toSlideTreeElement(el: ElementInitState): SlideTreeElementNode {
             .join('|')
         : '';
       const fullMatrix = el.cells
-        .map((row) => row.map((c) => c.trim()).join('|'))
+        .map((row, r) =>
+          row
+            .filter((_, c) => el.cellMeta?.[r]?.[c]?.mergedInto === undefined)
+            .map((c) => c.trim().replace(/\n/g, ' '))
+            .join('|'),
+        )
         .filter((line) => line.replace(/\|/g, '').length > 0)
         .join('\n');
 
@@ -428,22 +445,25 @@ function replaceStringInState(
  */
 export class OoxmlWorkspaceReplica implements HostMutationPort {
   private readonly state: PresentationInitState;
-  private readonly relationshipsByPart: Record<string, OoxmlRelationshipEntry[]>;
-  private readonly preservedOpaqueParts: string[];
+  private relationshipsByPart: Record<string, OoxmlRelationshipEntry[]>;
+  private preservedOpaqueParts: string[];
   private readonly records: OoxmlMutationRecord[] = [];
-  private readonly domMutator?: OoxmlDomMutator;
+  private domMutator?: OoxmlDomMutator;
+  private resourceResolver?: OoxmlResourceResolver;
   private nextIdCounter = 1;
   private nextSlideNumericReservation = 255;
 
   constructor(
     snapshot: OoxmlPackageSnapshot,
     preinitializedBacking?: { pkg: OpcPackage; slideIdToPartUri: Map<string, string> },
+    options?: OoxmlReplicaOptions,
   ) {
     this.state = deepClonePresentation(snapshot.presentation);
     this.relationshipsByPart = JSON.parse(
       JSON.stringify(snapshot.relationshipsByPart),
     ) as Record<string, OoxmlRelationshipEntry[]>;
     this.preservedOpaqueParts = [...snapshot.preservedOpaqueParts];
+    this.resourceResolver = options?.resourceResolver;
 
     if (preinitializedBacking) {
       const clonedPkg = preinitializedBacking.pkg.clone();
@@ -451,13 +471,19 @@ export class OoxmlWorkspaceReplica implements HostMutationPort {
         clonedPkg,
         this.state,
         preinitializedBacking.slideIdToPartUri,
+        this.resourceResolver,
       );
       this.nextSlideNumericReservation = clonedPkg.peekNextSlideNumericId() - 1;
     } else if (snapshot.rawPptxBytes) {
       const pkg = OpcPackage.fromPptxBytes(snapshot.rawPptxBytes);
       const parsed = parseOpcPackageToSnapshot(pkg, snapshot.rawPptxBytes, snapshot.presentation.id);
       this.state = deepClonePresentation(parsed.snapshot.presentation);
-      this.domMutator = new OoxmlDomMutator(pkg, this.state, parsed.slideIdToPartUri);
+      this.domMutator = new OoxmlDomMutator(
+        pkg,
+        this.state,
+        parsed.slideIdToPartUri,
+        this.resourceResolver,
+      );
       this.nextSlideNumericReservation = pkg.peekNextSlideNumericId() - 1;
     }
   }
@@ -465,13 +491,101 @@ export class OoxmlWorkspaceReplica implements HostMutationPort {
   /**
    * Creates an isolated lossless OOXML replica directly from `.pptx` bytes.
    */
-  public static fromPptxBytes(bytes: Uint8Array, deckId = 'presentation'): OoxmlWorkspaceReplica {
+  public static fromPptxBytes(
+    bytes: Uint8Array,
+    deckId = 'presentation',
+    options?: OoxmlReplicaOptions,
+  ): OoxmlWorkspaceReplica {
     const pkg = OpcPackage.fromPptxBytes(bytes);
     const parsed = parseOpcPackageToSnapshot(pkg, bytes, deckId);
-    return new OoxmlWorkspaceReplica(parsed.snapshot, {
-      pkg,
-      slideIdToPartUri: parsed.slideIdToPartUri,
+    return new OoxmlWorkspaceReplica(
+      parsed.snapshot,
+      {
+        pkg,
+        slideIdToPartUri: parsed.slideIdToPartUri,
+      },
+      options,
+    );
+  }
+
+  public setResourceResolver(fn: OoxmlResourceResolver | undefined): this {
+    this.resourceResolver = fn;
+    this.domMutator?.setResourceResolver(fn);
+    return this;
+  }
+
+  public getResourceResolver(): OoxmlResourceResolver | undefined {
+    return this.resourceResolver;
+  }
+
+  private ensureDomMutatorBacking(): OoxmlDomMutator {
+    if (this.domMutator) {
+      return this.domMutator;
+    }
+    const blankBytes = createBlankPptxBytes({
+      widthPt: this.state.widthPt,
+      heightPt: this.state.heightPt,
     });
+    const pkg = OpcPackage.fromPptxBytes(blankBytes);
+    const parsed = parseOpcPackageToSnapshot(pkg, blankBytes, this.state.id);
+    const mutator = new OoxmlDomMutator(
+      pkg,
+      this.state,
+      parsed.slideIdToPartUri,
+      this.resourceResolver,
+    );
+    this.state.slides.splice(0, this.state.slides.length, ...parsed.snapshot.presentation.slides);
+    for (const rec of this.records) {
+      mutator.applyMutation(rec.sourceMutation);
+    }
+    this.domMutator = mutator;
+    this.nextSlideNumericReservation = Math.max(
+      this.nextSlideNumericReservation,
+      pkg.peekNextSlideNumericId() - 1,
+    );
+    return mutator;
+  }
+
+  /**
+   * Track-B hybrid composition: grafts compiled slides (including transitive charts,
+   * embedded `.xlsx` workbooks, media, notes, and `[Content_Types].xml` entries)
+   * produced by `compiler-svg` (`svg_to_pptx`) into this replica's `OpcPackage`.
+   */
+  public graftCompiledSlides(
+    compiledPptxBytes: Uint8Array,
+    options?: GraftCompiledSlidesOptions,
+  ): string[] {
+    const mutator = this.ensureDomMutatorBacking();
+    const res = graftCompiledSlidesWithMutator(mutator, compiledPptxBytes, options);
+    this.relationshipsByPart = res.relationshipsByPart;
+    this.preservedOpaqueParts = res.preservedOpaqueParts;
+    this.nextSlideNumericReservation = Math.max(
+      this.nextSlideNumericReservation,
+      mutator.getPackage().peekNextSlideNumericId() - 1,
+    );
+    return res.graftedSlideIds;
+  }
+
+  /**
+   * Track-B hybrid composition: extracts top-level drawable shapes/charts/tables/formulas/images/groups
+   * from `sourceSlideIndex` (default `0`) of `compiledPptxBytes` and appends them into `targetSlideId`
+   * with remapped `rId`s and fresh monotonic `<p:cNvPr id>`s.
+   */
+  public graftCompiledShapesIntoSlide(
+    targetSlideId: string,
+    compiledPptxBytes: Uint8Array,
+    options?: GraftCompiledShapesOptions,
+  ): string[] {
+    const mutator = this.ensureDomMutatorBacking();
+    const res = graftCompiledShapesIntoSlideWithMutator(
+      mutator,
+      targetSlideId,
+      compiledPptxBytes,
+      options,
+    );
+    this.relationshipsByPart = res.relationshipsByPart;
+    this.preservedOpaqueParts = res.preservedOpaqueParts;
+    return res.graftedElementIds;
   }
 
   public isBackedByOpcPackage(): boolean {
@@ -764,7 +878,29 @@ export class OoxmlWorkspaceReplica implements HostMutationPort {
         }
         break;
       }
-      case 'set_text_style':
+      case 'set_text_style': {
+        const slide = findSlide(mutation.slideId);
+        targetPartUri = `ppt/slides/${slide.id}.xml`;
+        const el = findElementRecursive(slide.elements, mutation.elementId)?.element;
+        if (el?.kind === 'TABLE' && mutation.cell) {
+          el.cellMeta ??= Array.from({ length: el.rows }, () =>
+            Array.from({ length: el.columns }, () => ({})),
+          );
+          const rowMeta = el.cellMeta[mutation.cell.row];
+          if (rowMeta && rowMeta[mutation.cell.col]) {
+            if (mutation.style.foregroundHex !== undefined) {
+              rowMeta[mutation.cell.col]!.textColorHex = mutation.style.foregroundHex;
+            }
+            if (mutation.style.bold !== undefined) {
+              rowMeta[mutation.cell.col]!.bold = mutation.style.bold;
+            }
+            if (mutation.style.fontSizePt !== undefined) {
+              rowMeta[mutation.cell.col]!.fontSizePt = mutation.style.fontSizePt;
+            }
+          }
+        }
+        break;
+      }
       case 'set_paragraph_style':
       case 'set_shape_border':
       case 'set_content_alignment': {
@@ -841,6 +977,7 @@ export class OoxmlWorkspaceReplica implements HostMutationPort {
         const el = findElementRecursive(slide.elements, mutation.elementId)?.element;
         if (el?.kind === 'IMAGE') {
           el.sourceUri = mutation.sourceUri;
+          el.isCropped = mutation.cropToFit ? true : undefined;
           const rels = (this.relationshipsByPart[targetPartUri] ??= []);
           const existing = rels.find((r) => r.rId === `rId_${el.id}`);
           if (existing) {
@@ -851,6 +988,171 @@ export class OoxmlWorkspaceReplica implements HostMutationPort {
               typeUri: 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/image',
               target: mutation.sourceUri,
             });
+          }
+        }
+        break;
+      }
+      case 'table_insert_row': {
+        const slide = findSlide(mutation.slideId);
+        targetPartUri = `ppt/slides/${slide.id}.xml`;
+        const el = findElementRecursive(slide.elements, mutation.elementId)?.element;
+        if (el?.kind === 'TABLE') {
+          el.cells.splice(
+            mutation.rowIndex,
+            0,
+            Array.from({ length: el.columns }, () => ''),
+          );
+          if (el.cellMeta) {
+            el.cellMeta.splice(
+              mutation.rowIndex,
+              0,
+              Array.from({ length: el.columns }, () => ({})),
+            );
+            for (let r = 0; r < el.cellMeta.length; r += 1) {
+              for (let c = 0; c < el.columns; c += 1) {
+                const head = el.cellMeta[r]?.[c]?.mergedInto;
+                if (head && head[0] >= mutation.rowIndex) {
+                  el.cellMeta[r]![c] = {
+                    ...el.cellMeta[r]![c],
+                    mergedInto: [head[0] + 1, head[1]],
+                  };
+                }
+              }
+            }
+          }
+          el.rows += 1;
+        }
+        break;
+      }
+      case 'table_remove_row': {
+        const slide = findSlide(mutation.slideId);
+        targetPartUri = `ppt/slides/${slide.id}.xml`;
+        const el = findElementRecursive(slide.elements, mutation.elementId)?.element;
+        if (el?.kind === 'TABLE' && el.rows > 1) {
+          el.cells.splice(mutation.rowIndex, 1);
+          if (el.cellMeta) {
+            el.cellMeta.splice(mutation.rowIndex, 1);
+            for (let r = 0; r < el.cellMeta.length; r += 1) {
+              for (let c = 0; c < el.columns; c += 1) {
+                const head = el.cellMeta[r]?.[c]?.mergedInto;
+                if (head && head[0] >= mutation.rowIndex) {
+                  el.cellMeta[r]![c] = {
+                    ...el.cellMeta[r]![c],
+                    mergedInto: [head[0] - 1, head[1]],
+                  };
+                }
+              }
+            }
+          }
+          el.rows -= 1;
+        }
+        break;
+      }
+      case 'table_insert_column': {
+        const slide = findSlide(mutation.slideId);
+        targetPartUri = `ppt/slides/${slide.id}.xml`;
+        const el = findElementRecursive(slide.elements, mutation.elementId)?.element;
+        if (el?.kind === 'TABLE') {
+          for (const row of el.cells) {
+            row.splice(mutation.colIndex, 0, '');
+          }
+          if (el.cellMeta) {
+            for (const rowMeta of el.cellMeta) {
+              rowMeta.splice(mutation.colIndex, 0, {});
+            }
+            for (let r = 0; r < el.rows; r += 1) {
+              for (let c = 0; c < el.cellMeta[r]!.length; c += 1) {
+                const head = el.cellMeta[r]?.[c]?.mergedInto;
+                if (head && head[1] >= mutation.colIndex) {
+                  el.cellMeta[r]![c] = {
+                    ...el.cellMeta[r]![c],
+                    mergedInto: [head[0], head[1] + 1],
+                  };
+                }
+              }
+            }
+          }
+          el.columns += 1;
+        }
+        break;
+      }
+      case 'table_remove_column': {
+        const slide = findSlide(mutation.slideId);
+        targetPartUri = `ppt/slides/${slide.id}.xml`;
+        const el = findElementRecursive(slide.elements, mutation.elementId)?.element;
+        if (el?.kind === 'TABLE' && el.columns > 1) {
+          for (const row of el.cells) {
+            row.splice(mutation.colIndex, 1);
+          }
+          if (el.cellMeta) {
+            for (const rowMeta of el.cellMeta) {
+              rowMeta.splice(mutation.colIndex, 1);
+            }
+            for (let r = 0; r < el.rows; r += 1) {
+              for (let c = 0; c < el.cellMeta[r]!.length; c += 1) {
+                const head = el.cellMeta[r]?.[c]?.mergedInto;
+                if (head && head[1] >= mutation.colIndex) {
+                  el.cellMeta[r]![c] = {
+                    ...el.cellMeta[r]![c],
+                    mergedInto: [head[0], head[1] - 1],
+                  };
+                }
+              }
+            }
+          }
+          el.columns -= 1;
+        }
+        break;
+      }
+      case 'table_merge_cells': {
+        const slide = findSlide(mutation.slideId);
+        targetPartUri = `ppt/slides/${slide.id}.xml`;
+        const el = findElementRecursive(slide.elements, mutation.elementId)?.element;
+        if (el?.kind === 'TABLE') {
+          el.hasMergedCells = true;
+          el.cellMeta ??= Array.from({ length: el.rows }, () =>
+            Array.from({ length: el.columns }, () => ({})),
+          );
+          for (let r = mutation.startRow; r < mutation.startRow + mutation.rowSpan; r += 1) {
+            for (let c = mutation.startCol; c < mutation.startCol + mutation.colSpan; c += 1) {
+              const rowMeta = el.cellMeta[r];
+              if (!rowMeta) continue;
+              if (r === mutation.startRow && c === mutation.startCol) {
+                rowMeta[c] = {
+                  ...rowMeta[c],
+                  ...(mutation.rowSpan > 1 ? { rowSpan: mutation.rowSpan } : {}),
+                  ...(mutation.colSpan > 1 ? { colSpan: mutation.colSpan } : {}),
+                  mergedInto: undefined,
+                };
+              } else {
+                rowMeta[c] = {
+                  rowSpan: 1,
+                  colSpan: 1,
+                  mergedInto: [mutation.startRow, mutation.startCol],
+                };
+                if (el.cells[r]) {
+                  el.cells[r]![c] = '';
+                }
+              }
+            }
+          }
+        }
+        break;
+      }
+      case 'set_table_cell_fill': {
+        const slide = findSlide(mutation.slideId);
+        targetPartUri = `ppt/slides/${slide.id}.xml`;
+        const el = findElementRecursive(slide.elements, mutation.elementId)?.element;
+        if (el?.kind === 'TABLE') {
+          el.cellMeta ??= Array.from({ length: el.rows }, () =>
+            Array.from({ length: el.columns }, () => ({})),
+          );
+          const rowMeta = el.cellMeta[mutation.row];
+          if (rowMeta) {
+            rowMeta[mutation.col] = {
+              ...rowMeta[mutation.col],
+              fillHex: mutation.colorHex,
+            };
           }
         }
         break;
@@ -949,7 +1251,11 @@ export class OoxmlWorkspaceReplica implements HostMutationPort {
       widthPt: this.state.widthPt,
       heightPt: this.state.heightPt,
     });
-    const tempReplica = OoxmlWorkspaceReplica.fromPptxBytes(blankBytes, this.state.id);
+    const tempReplica = OoxmlWorkspaceReplica.fromPptxBytes(
+      blankBytes,
+      this.state.id,
+      this.resourceResolver ? { resourceResolver: this.resourceResolver } : undefined,
+    );
     for (const rec of this.records) {
       tempReplica.commitMutation(rec.sourceMutation);
     }
@@ -1009,8 +1315,11 @@ export class OoxmlDocumentAdapter implements OoxmlDocumentAdapterPort {
     return parsePptxToSnapshot(new Uint8Array(buf), filePath);
   }
 
-  public createReplica(snapshot: OoxmlPackageSnapshot): OoxmlWorkspaceReplica {
-    return new OoxmlWorkspaceReplica(snapshot);
+  public createReplica(
+    snapshot: OoxmlPackageSnapshot,
+    options?: OoxmlReplicaOptions,
+  ): OoxmlWorkspaceReplica {
+    return new OoxmlWorkspaceReplica(snapshot, undefined, options);
   }
 
   public async saveAndVerifyReadback(

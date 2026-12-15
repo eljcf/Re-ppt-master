@@ -36,12 +36,29 @@ export {
 } from './integrity.js';
 
 export {
+  computeCenterCropSrcRect,
+  detectImageFormatFromBytes,
+  type ImageDimensions,
+  type OoxmlSrcRect,
+  sniffImageDimensions,
+} from './image-utils.js';
+
+export {
+  type GraftCompiledShapesOptions,
+  type GraftCompiledSlidesOptions,
+  graftCompiledShapesIntoSlideWithMutator,
+  graftCompiledSlidesWithMutator,
+} from './pptx-graft.js';
+
+export {
   OoxmlDocumentAdapter,
   type OoxmlDocumentAdapterPort,
   type OoxmlIntegrityReport,
   type OoxmlMutationRecord,
   type OoxmlPackageSnapshot,
   type OoxmlRelationshipEntry,
+  type OoxmlReplicaOptions,
+  type OoxmlResourceResolver,
   OoxmlWorkspaceReplica,
   projectToSlideTree,
 } from './adapter.js';

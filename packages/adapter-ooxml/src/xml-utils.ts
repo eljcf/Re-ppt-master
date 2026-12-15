@@ -189,6 +189,19 @@ export const CNVCXNSPPR_CHILD_ORDER = [
   'extLst',
 ] as const;
 
+export const BLIPFILL_CHILD_ORDER = [
+  'blip',
+  'srcRect',
+  'tile',
+  'stretch',
+] as const;
+
+export const TC_CHILD_ORDER = [
+  'txBody',
+  'tcPr',
+  'extLst',
+] as const;
+
 export const TCPR_CHILD_ORDER = [
   'lnL',
   'lnR',
