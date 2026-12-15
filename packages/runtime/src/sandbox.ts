@@ -1,8 +1,14 @@
 import {
   createSlidesApp,
   type HostMutationPort,
+  type ScriptMutation,
   type SlidesAppInstance,
 } from '@re-ppt-master/script-api';
+import {
+  createQuickJsSandboxExecutor,
+  MAX_SANDBOX_CONSOLE_CHARS,
+  WORKSPACE_HEALTH_GUARD_SYMBOL,
+} from './quickjs-sandbox.js';
 import {
   Workspace,
   type WorkspacePushOptions,
@@ -43,8 +49,9 @@ export interface SandboxExecutorPort {
 }
 
 /**
- * Lightweight zero-dependency synchronous executor skeleton for local contract testing
- * before binding the QuickJS-ng WASM binary. Blocks global Node `process`/`require` shadowing.
+ * Lightweight zero-dependency synchronous executor skeleton retained strictly for
+ * explicit unit-test compatibility. Production `executeSlideScript` defaults to
+ * `QuickJsSandboxExecutor` (QuickJS-ng WASM).
  */
 export class ControlledStubSandboxExecutor implements SandboxExecutorPort {
   public readonly engineName = 'controlled-vm-stub' as const;
@@ -55,17 +62,35 @@ export class ControlledStubSandboxExecutor implements SandboxExecutorPort {
     _limits?: SandboxExecutionLimits,
   ): SandboxExecutionReport {
     const logs: string[] = [];
+    let totalChars = 0;
+    let truncated = false;
+    const appendLog = (...args: unknown[]): void => {
+      if (truncated) return;
+      const line = args.map(String).join(' ');
+      const remaining = MAX_SANDBOX_CONSOLE_CHARS - totalChars;
+      if (line.length <= remaining) {
+        logs.push(line);
+        totalChars += line.length;
+      } else {
+        logs.push(
+          remaining > 0 ? `${line.slice(0, remaining)} ...[truncated]` : '...[truncated]',
+        );
+        totalChars = MAX_SANDBOX_CONSOLE_CHARS;
+        truncated = true;
+      }
+    };
+
     const safeConsole = Object.freeze({
-      log: (...args: unknown[]) => logs.push(args.map(String).join(' ')),
-      warn: (...args: unknown[]) => logs.push(args.map(String).join(' ')),
-      error: (...args: unknown[]) => logs.push(args.map(String).join(' ')),
+      log: (...args: unknown[]) => appendLog(...args),
+      warn: (...args: unknown[]) => appendLog(...args),
+      error: (...args: unknown[]) => appendLog(...args),
     });
 
     const start = Date.now();
-    // Shadow ambient globals inside strict mode wrapper for deterministic contract tests.
     const runner = new Function(
       'SlidesApp',
       'DeckBuilder',
+      'TemplateRegistry',
       'console',
       'process',
       'require',
@@ -74,13 +99,22 @@ export class ControlledStubSandboxExecutor implements SandboxExecutorPort {
     ) as (
       app: SlidesAppInstance,
       builder: SlidesAppInstance['DeckBuilder'],
+      registry: SlidesAppInstance['TemplateRegistry'],
       con: typeof safeConsole,
       proc: undefined,
       req: undefined,
       ftch: undefined,
     ) => void;
 
-    runner(slidesApp, slidesApp.DeckBuilder, safeConsole, undefined, undefined, undefined);
+    runner(
+      slidesApp,
+      slidesApp.DeckBuilder,
+      slidesApp.TemplateRegistry,
+      safeConsole,
+      undefined,
+      undefined,
+      undefined,
+    );
 
     return {
       logs,
@@ -94,6 +128,7 @@ export interface ExecuteSlideScriptParams {
   readonly replicaPort: HostMutationPort;
   readonly pushTarget: WorkspacePushTarget;
   readonly sandbox?: SandboxExecutorPort;
+  readonly resourceBridge?: ResourceWhitelistBridgePort;
   readonly options?: WorkspacePushOptions & {
     readonly limits?: SandboxExecutionLimits;
   };
@@ -107,28 +142,52 @@ export interface ExecuteSlideScriptResult extends WorkspacePushResult {
 /**
  * Single-loop PTC execution pipeline:
  * 1. Wrap isolated replica in Git-like `Workspace`
- * 2. Execute synchronous JS Slide Script inside sandbox
- * 3. Reject & discard replica if script threw OR if mid-write failure locked the workspace
- *    (even when user JS caught and swallowed the error!)
- * 4. Otherwise atomically commit + verify readback in one step (unless `dryRun: true`)
+ * 2. Default to cached `QuickJsSandboxExecutor` (QuickJS-ng WASM) when `params.sandbox` is omitted
+ * 3. Execute synchronous JS Slide Script inside sandbox
+ * 4. Lock/abort `Workspace` & rethrow without calling `push()` on any uncaught top-level error
+ *    (even if 1+ earlier mutations succeeded), AND reject `push()` if a mid-write `MUTATING` failure
+ *    locked the workspace (even when user JS caught and swallowed the error!)
+ * 5. Otherwise atomically commit + verify readback in one step (unless `dryRun: true`)
  */
 export async function executeSlideScript(
   params: ExecuteSlideScriptParams,
 ): Promise<ExecuteSlideScriptResult> {
   const workspace = new Workspace(params.replicaPort);
-  const guardedPort = workspace.createHostPort();
-  const slidesApp = createSlidesApp(guardedPort);
-  const sandbox = params.sandbox ?? new ControlledStubSandboxExecutor();
+  const preValidate = params.resourceBridge
+    ? (mutation: ScriptMutation): void => {
+        if (mutation.type === 'insert_image' || mutation.type === 'replace_image') {
+          params.resourceBridge!.readWhitelistedBytesSync(mutation.sourceUri);
+        }
+      }
+    : undefined;
 
-  const report = sandbox.executeSync(
-    params.scriptCode,
-    slidesApp,
-    params.options?.limits,
-  );
+  const guardedPort = workspace.createHostPort(preValidate);
+  const slidesApp = createSlidesApp(guardedPort);
+  Object.defineProperty(slidesApp, WORKSPACE_HEALTH_GUARD_SYMBOL, {
+    value: () => workspace.assertNotLocked(),
+    enumerable: false,
+    configurable: false,
+  });
+
+  const sandbox = params.sandbox ?? (await createQuickJsSandboxExecutor());
+
+  let report: SandboxExecutionReport;
+  try {
+    report = sandbox.executeSync(
+      params.scriptCode,
+      slidesApp,
+      params.options?.limits,
+    );
+  } catch (err) {
+    // ADR-0003 §3.2–§3.3: uncaught top-level sandbox error locks/aborts Workspace so partial mutations never push!
+    workspace.lock(err);
+    throw err;
+  }
 
   // Even if user script swallowed a mid-write exception with try/catch, push() rejects when locked!
   const pushResult = await workspace.push(params.pushTarget, {
     dryRun: params.options?.dryRun,
+    durationMs: report.durationMs,
   });
 
   return {

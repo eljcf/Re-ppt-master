@@ -1,5 +1,7 @@
 export {
   Workspace,
+  WorkspaceAbortedError,
+  type WorkspaceLifecyclePhase,
   WorkspaceLockedError,
   type WorkspacePushOptions,
   type WorkspacePushResult,
@@ -18,6 +20,40 @@ export {
   type SandboxExecutionReport,
   type SandboxExecutorPort,
 } from './sandbox.js';
+
+export {
+  createQuickJsSandboxExecutor,
+  DEFAULT_SANDBOX_MAX_STACK_SIZE_BYTES,
+  DEFAULT_SANDBOX_MEMORY_LIMIT_BYTES,
+  DEFAULT_SANDBOX_TIMEOUT_MS,
+  desensitizeHostPaths,
+  formatGuestOnlyStack,
+  getQuickJsModuleSingleton,
+  MAX_SANDBOX_CONSOLE_CHARS,
+  QuickJsSandboxExecutor,
+  SandboxMemoryLimitError,
+  SandboxRuntimeError,
+  SandboxTimeoutError,
+} from './quickjs-sandbox.js';
+
+export {
+  DEFAULT_MAX_RESOURCE_BYTES,
+  ResourceAccessError,
+  ResourceBroker,
+  type ResourceBrokerOptions,
+  type ResourceErrorCode,
+  type ResourceMetadata,
+  sniffImageHeader,
+} from './resource-broker.js';
+
+export {
+  attachResourceBrokerToSabPort,
+  createResourceSharedArrayBuffer,
+  executeInIsolatedWorker,
+  type IsolatedWorkerExecuteParams,
+  type IsolatedWorkerExecuteResult,
+  SharedBufferResourceClient,
+} from './worker-sandbox.js';
 
 export {
   createEmptyDeckSnapshot,
