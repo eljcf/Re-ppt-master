@@ -24,6 +24,7 @@
     "@re-ppt-master/adapter-ooxml": "workspace:*",
     "@re-ppt-master/compiler-svg": "workspace:*",
     "@re-ppt-master/script-api": "workspace:*",
-    "@re-ppt-master/slidetree": "workspace:*"
+    "@re-ppt-master/slidetree": "workspace:*",
+    "quickjs-emscripten": "^0.32.0"
   }
 }

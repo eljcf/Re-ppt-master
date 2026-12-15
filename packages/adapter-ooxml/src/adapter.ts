@@ -118,6 +118,13 @@ function toSlideTreeElement(el: ElementInitState): SlideTreeElementNode {
         ...(flat.length > 0 ? { textSummary: flat.join(' | ') } : {}),
       };
     }
+    case 'GROUP':
+      return {
+        kind: 'GROUP',
+        id: el.id,
+        bounds: { x: el.left, y: el.top, w: el.width, h: el.height },
+        children: el.children.map(toSlideTreeElement),
+      };
     case 'UNSUPPORTED':
       return {
         kind: 'UNSUPPORTED',
@@ -387,7 +394,7 @@ export class OoxmlWorkspaceReplica implements HostMutationPort {
         targetPartUri = `ppt/slides/${slide.id}.xml`;
         const el = slide.elements.find((item) => item.id === mutation.elementId);
         if (el?.kind === 'SHAPE') {
-          el.fillHex = mutation.colorHex;
+          el.fillHex = mutation.colorHex ?? undefined;
         }
         break;
       }

@@ -145,6 +145,8 @@ function extractFieldToken(el: SlideTreeElementNode, field: SlideTreeFieldName):
         : null;
     case 'alt':
       return el.kind === 'IMAGE' && el.alt ? `alt="${escapeInlineText(el.alt)}"` : null;
+    default:
+      return null;
   }
 }
 

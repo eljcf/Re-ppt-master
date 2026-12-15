@@ -13,3 +13,6 @@ coverage/
 
 # Local read-only upstream baseline checkout
 upstream/
+
+# Local isolated Python runtime for Phase 2 PythonBridgeCompiler
+.venv/

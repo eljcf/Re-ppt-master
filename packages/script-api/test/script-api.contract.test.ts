@@ -6,6 +6,8 @@ import {
   type PresentationInitState,
   type ScriptMutation,
   ScriptValidationError,
+  TypeMismatchError,
+  UnsupportedScriptMethodError,
 } from '@re-ppt-master/script-api';
 
 function createMockHostPort(initial?: Partial<PresentationInitState>): {
@@ -27,6 +29,7 @@ function createMockHostPort(initial?: Partial<PresentationInitState>): {
             kind: 'SHAPE',
             id: 'e01',
             shapeType: 'RECTANGLE',
+            placeholderRole: 'TITLE',
             left: 48,
             top: 36,
             width: 864,
@@ -45,6 +48,16 @@ function createMockHostPort(initial?: Partial<PresentationInitState>): {
     commitMutation: (m) => {
       mutations.push(m);
     },
+    listTemplates: (kind) => [
+      { kind: kind ?? 'brand', id: 'anthropic', name: 'Anthropic Editorial' },
+    ],
+    inspectTemplate: (kind, id) => ({
+      kind,
+      id,
+      name: 'Anthropic Editorial',
+      canvas: { widthPt: 960, heightPt: 540 },
+      palette: { primary: '#141413', accent: '#D97757' },
+    }),
   };
 
   return { port, mutations };
@@ -62,11 +75,14 @@ describe('@re-ppt-master/script-api pre-validation & deleted handle interception
     expect(() => slide.insertTextBox('bad coord', Number.NaN, 10, 100, 40)).toThrow(
       ScriptValidationError,
     );
+    expect(() => slide.insertLine('STRAIGHT', 100, 100, 100, 100)).toThrow(ScriptValidationError);
     expect(() => shape.setFillColor('red')).toThrow(ScriptValidationError);
     expect(() => shape.setFillColor('#GGGGGG')).toThrow(ScriptValidationError);
+    expect(() => shape.getText().getTextStyle().setFontSize(5000)).toThrow(ScriptValidationError);
     expect(() => shape.getText().getRange(4, 2)).toThrow(ScriptValidationError);
     expect(() => shape.getText().getRange(0, 999)).toThrow(ScriptValidationError);
     expect(() => slide.insertTable(0, 3, 10, 10, 200, 100)).toThrow(ScriptValidationError);
+    expect(() => shape.asImage()).toThrow(TypeMismatchError);
 
     // Zero mutations leaked to HostMutationPort on validation failures!
     expect(mutations).toHaveLength(0);
@@ -77,13 +93,50 @@ describe('@re-ppt-master/script-api pre-validation & deleted handle interception
     expect(mutations).toHaveLength(1);
   });
 
-  it('intercepts any subsequent access to removed Shape, stale TextRange, TableCell, or removed Slide', () => {
-    const { port, mutations } = createMockHostPort();
+  it('intercepts any subsequent access to removed Shape, Group descendants, stale TextRange, TableCell, or removed Slide', () => {
+    const { port, mutations } = createMockHostPort({
+      slides: [
+        {
+          id: 'p01',
+          backgroundHex: '#FFFFFF',
+          elements: [
+            {
+              kind: 'GROUP',
+              id: 'g01',
+              left: 72,
+              top: 140,
+              width: 252,
+              height: 320,
+              children: [
+                {
+                  kind: 'SHAPE',
+                  id: 'g01_child',
+                  shapeType: 'ROUND_RECTANGLE',
+                  left: 72,
+                  top: 140,
+                  width: 252,
+                  height: 60,
+                  text: 'Card Header',
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
     const app = createSlidesApp(port);
-    const slide = app.getActivePresentation().getSlides()[0]!;
+    const prs = app.getActivePresentation();
+    const slide = prs.getSlides()[0]!;
     const shape = slide.insertTextBox('99.95%', 72, 180, 200, 48);
     const staleTextRange = shape.getText();
     const staleStyle = staleTextRange.getRange(0, 3).getTextStyle();
+
+    const group = slide.getPageElementById('g01')!.asGroup();
+    const nestedChild = prs.getPageElementById('g01_child')!.asShape();
+    expect(nestedChild.getText().asString()).toBe('Card Header');
+
+    group.remove();
+    expect(() => nestedChild.getText()).toThrow(DeletedHandleError);
 
     const table = slide.insertTable(2, 2, 300, 180, 240, 120);
     const staleCell = table.getCell(0, 0);
@@ -107,7 +160,43 @@ describe('@re-ppt-master/script-api pre-validation & deleted handle interception
     expect(mutations).toHaveLength(countAfterSlideRemove);
   });
 
-  it('supports DeckBuilder and Slide.insertSvgFragment generation extension contracts', () => {
+  it('guards merged table slave cells, line ConnectionSite bindings, and Proxy misguessed GAS methods', () => {
+    const { port, mutations } = createMockHostPort();
+    const app = createSlidesApp(port);
+    const slide = app.getActivePresentation().getSlides()[0]!;
+
+    const boxA = slide.insertShape('ROUND_RECTANGLE', 60, 150, 180, 80);
+    const boxB = slide.insertShape('ROUND_RECTANGLE', 360, 150, 180, 80);
+    const connector = slide.insertLine('BENT', 240, 190, 360, 190);
+    connector
+      .setStartConnection(boxA.getConnectionSites()[3]!)
+      .setEndConnection(boxB.getConnectionSites()[1]!)
+      .setEndArrow('STEALTH_ARROW')
+      .setDashStyle('DASH');
+
+    expect(connector.getStartConnection()).toEqual({ elementId: boxA.getObjectId(), siteIndex: 3 });
+    expect(connector.getEndArrow()).toBe('STEALTH_ARROW');
+
+    const table = slide.insertTable(3, 3, 60, 260, 600, 180);
+    const head = table.mergeCells(0, 0, 1, 3);
+    head.getText().setText('Merged Header');
+    expect(table.getCell(0, 1).isMergedSlave()).toBe(true);
+    expect(table.getCell(0, 1).getMergeHead()).toEqual({ row: 0, col: 0 });
+
+    const beforeInvalidMergeWrite = mutations.length;
+    expect(() => table.getCell(0, 1).getText().setText('Illegal slave write')).toThrow(
+      /Cell \[0,1\] is merged into head cell \[0,0\]/,
+    );
+    expect(() => table.removeColumn(1)).toThrow(ScriptValidationError);
+    expect(mutations).toHaveLength(beforeInvalidMergeWrite);
+
+    // Proxy misguess trap gives actionable Fix hint instead of TypeError
+    expect(() => (boxA as unknown as { setText: (s: string) => void }).setText('wrong')).toThrow(
+      UnsupportedScriptMethodError,
+    );
+  });
+
+  it('supports DeckBuilder (create/fromActive/buildFromPlan), TemplateRegistry, and Slide.insertSvgFragment', () => {
     const { port, mutations } = createMockHostPort();
     const app = createSlidesApp(port);
     const slide = app.getActivePresentation().getSlides()[0]!;
@@ -119,12 +208,33 @@ describe('@re-ppt-master/script-api pre-validation & deleted handle interception
     const frag = slide.insertSvgFragment('<svg viewBox="0 0 400 200"></svg>', 40, 80, 400, 200);
     expect(frag.bounds.width).toBe(400);
 
+    const session = app.DeckBuilder.fromActive({ brand: 'anthropic', layout: 'presentation_core' });
+    const s2 = session.addStructuredSlide('cover', { title: '2026 Strategy' });
+    session.insertNativeChart(
+      s2,
+      {
+        chartType: 'COLUMN_CLUSTERED',
+        title: 'Throughput',
+        categories: ['Q1', 'Q2'],
+        series: [{ name: 'RPS', values: [120, 260], colorHex: '#2563EB' }],
+      },
+      { left: 60, top: 140, width: 400, height: 260 },
+    );
+    session.insertFormula(s2, 'E = mc^2', { left: 500, top: 200, width: 300, height: 80 });
+
+    expect(app.TemplateRegistry.list('brand')).toHaveLength(1);
+    expect(app.TemplateRegistry.inspectTemplate('brand', 'anthropic').palette?.accent).toBe(
+      '#D97757',
+    );
+
     const createdIds = app.DeckBuilder.buildFromPlan({
       brandId: 'brand-minimal',
       slides: [{ layoutId: 'hero-cover', slots: { title: 'PTC Architecture' } }],
     });
     expect(createdIds).toHaveLength(1);
     expect(mutations.some((m) => m.type === 'insert_svg_fragment')).toBe(true);
+    expect(mutations.some((m) => m.type === 'insert_native_chart')).toBe(true);
+    expect(mutations.some((m) => m.type === 'insert_formula')).toBe(true);
     expect(mutations.some((m) => m.type === 'apply_deck_blueprint')).toBe(true);
   });
 });

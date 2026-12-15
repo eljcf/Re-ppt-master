@@ -15,6 +15,20 @@ export class ScriptValidationError extends ScriptApiError {
   }
 }
 
+export class TypeMismatchError extends ScriptValidationError {
+  public readonly objectId: string;
+  public readonly actualKind: string;
+  public readonly targetCast: string;
+
+  constructor(objectId: string, actualKind: string, targetCast: string) {
+    super(`Element [${objectId}] is ${actualKind}, cannot cast via ${targetCast}().`);
+    this.name = 'TypeMismatchError';
+    this.objectId = objectId;
+    this.actualKind = actualKind;
+    this.targetCast = targetCast;
+  }
+}
+
 export class DeletedHandleError extends ScriptApiError {
   public readonly objectId: string;
   public readonly handleKind: string;
@@ -22,13 +36,17 @@ export class DeletedHandleError extends ScriptApiError {
   constructor(handleKind: string, objectId: string) {
     super(
       'DELETED_HANDLE_ACCESS',
-      `Cannot access ${handleKind} [${objectId}] after it (or its parent slide) has been removed.`,
+      `Element [${objectId}] (${handleKind}) has already been removed and cannot be accessed or modified.`,
     );
     this.name = 'DeletedHandleError';
     this.objectId = objectId;
     this.handleKind = handleKind;
   }
 }
+
+/** Alias matching Slide Script spec §1.3 Tombstone Guard */
+export const StaleHandleError = DeletedHandleError;
+export type StaleHandleError = DeletedHandleError;
 
 export class UnsupportedScriptMethodError extends ScriptApiError {
   public readonly symbol: string;
@@ -41,3 +59,7 @@ export class UnsupportedScriptMethodError extends ScriptApiError {
     this.alternative = alternative;
   }
 }
+
+/** Alias matching Slide Script spec §1.3 */
+export const UnsupportedApiError = UnsupportedScriptMethodError;
+export type UnsupportedApiError = UnsupportedScriptMethodError;
