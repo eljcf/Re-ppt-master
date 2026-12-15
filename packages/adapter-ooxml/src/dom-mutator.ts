@@ -18,13 +18,21 @@ import {
   buildNotesSlideXml,
   TRANSPARENT_1X1_PNG_BYTES,
 } from './blank-pptx.js';
-import { normalizePartUri, type OpcPackage } from './opc-package.js';
+import type { OoxmlRelationshipEntry } from './adapter.js';
+import {
+  computeCenterCropSrcRect,
+  detectImageFormatFromBytes,
+  sniffImageDimensions,
+} from './image-utils.js';
+import { normalizePartUri, ownerPartUriForRels, type OpcPackage } from './opc-package.js';
 import {
   buildSlideElementIdMap,
   computeParentAffineTransformForDomNode,
   inverseProjectGlobalPtToLocalEmu,
   parseDrawableElementDom,
+  parseOpcPackageToSnapshot,
   parseSlideFromPackage,
+  projectLocalEmuToGlobalPt,
   type SlideElementParseEnv,
 } from './snapshot-parser.js';
 import { DeckInheritanceResolver } from './theme-and-inheritance.js';
@@ -32,6 +40,7 @@ import { boundsPtToEmu, type OoxmlBoundsEmu, ptToEmu } from './units.js';
 import {
   appendChildEl,
   ARROW_STYLE_TO_OOXML,
+  BLIPFILL_CHILD_ORDER,
   CNVCXNSPPR_CHILD_ORDER,
   CONTENT_ALIGN_TO_ANCHOR,
   createAEl,
@@ -42,6 +51,7 @@ import {
   DASH_STYLE_TO_OOXML,
   docRoot,
   DRAWABLE_SPTREE_NAMES,
+  encodeUtf8,
   escapeXmlAttr,
   escapeXmlText,
   FILL_NODE_NAMES,
@@ -73,9 +83,12 @@ import {
   setRAttr,
   SHAPE_TYPE_TO_PRST,
   SPPR_CHILD_ORDER,
+  TC_CHILD_ORDER,
   TCPR_CHILD_ORDER,
   THEME_COLOR_TO_SCHEME,
 } from './xml-utils.js';
+
+export type OoxmlResourceResolver = (uri: string) => Uint8Array;
 
 interface ElementHandleRecord {
   canonicalSlideId: string;
@@ -741,7 +754,7 @@ function collectReferencedRIdsInSlide(slideRoot: Element | null | undefined): Se
         if (!attr) continue;
         if (
           (attr.namespaceURI === NS_R || attr.name.startsWith('r:')) &&
-          attr.value.startsWith('rId')
+          attr.value.length > 0
         ) {
           used.add(attr.value);
         }
@@ -758,6 +771,151 @@ function collectReferencedRIdsInSlide(slideRoot: Element | null | undefined): Se
   return used;
 }
 
+const TABLE_CELL_BORDER_NODE_NAMES = new Set([
+  'lnL',
+  'lnR',
+  'lnT',
+  'lnB',
+  'lnTlToBr',
+  'lnBlToTr',
+  'cell3D',
+]);
+
+function createStyledEmptyTableCellDom(doc: Document, refTc?: Element): Element {
+  const tc = createAEl(doc, 'tc');
+  const txBody = createAEl(doc, 'txBody');
+
+  const refTxBody = findDirectChild(refTc, 'txBody');
+  const refBodyPr = findDirectChild(refTxBody, 'bodyPr');
+  const refLstStyle = findDirectChild(refTxBody, 'lstStyle');
+  txBody.appendChild(refBodyPr ? refBodyPr.cloneNode(true) : createAEl(doc, 'bodyPr'));
+  txBody.appendChild(refLstStyle ? refLstStyle.cloneNode(true) : createAEl(doc, 'lstStyle'));
+
+  const pEl = createAEl(doc, 'p');
+  const refFirstP = findDirectChild(refTxBody, 'p');
+  const refPPr = findDirectChild(refFirstP, 'pPr');
+  if (refPPr) {
+    pEl.appendChild(refPPr.cloneNode(true));
+  }
+  const endParaRPr = createAEl(doc, 'endParaRPr');
+  endParaRPr.setAttribute('lang', 'en-US');
+  endParaRPr.setAttribute('dirty', '0');
+  pEl.appendChild(endParaRPr);
+  txBody.appendChild(pEl);
+  tc.appendChild(txBody);
+
+  const tcPr = createAEl(doc, 'tcPr');
+  const refTcPr = findDirectChild(refTc, 'tcPr');
+  if (refTcPr) {
+    for (let i = 0; i < refTcPr.attributes.length; i += 1) {
+      const attr = refTcPr.attributes.item(i);
+      if (attr) {
+        tcPr.setAttribute(attr.name, attr.value);
+      }
+    }
+    for (const child of findDirectChildren(refTcPr)) {
+      if (TABLE_CELL_BORDER_NODE_NAMES.has(localNameOf(child))) {
+        tcPr.appendChild(child.cloneNode(true));
+      }
+    }
+  }
+  tc.appendChild(tcPr);
+
+  return tc;
+}
+
+function clearTableSlaveCellTxBody(doc: Document, tc: Element): void {
+  let txBody = findDirectChild(tc, 'txBody');
+  if (!txBody) {
+    txBody = createAEl(doc, 'txBody');
+    txBody.appendChild(createAEl(doc, 'bodyPr'));
+    txBody.appendChild(createAEl(doc, 'lstStyle'));
+    insertChildInOrder(tc, txBody, TC_CHILD_ORDER);
+  } else {
+    for (const oldP of findDirectChildren(txBody, 'p')) {
+      txBody.removeChild(oldP);
+    }
+  }
+  const pEl = createAEl(doc, 'p');
+  const endParaRPr = createAEl(doc, 'endParaRPr');
+  endParaRPr.setAttribute('lang', 'en-US');
+  endParaRPr.setAttribute('dirty', '0');
+  pEl.appendChild(endParaRPr);
+  txBody.appendChild(pEl);
+}
+
+function getTableTotalWidthEmu(gfEl: Element, tblGrid: Element | null): number {
+  const xfrm = findDirectChild(gfEl, 'xfrm');
+  const ext = findDirectChild(xfrm, 'ext');
+  const extCx = getIntAttr(ext, 'cx');
+  if (extCx !== undefined && extCx > 0) {
+    return extCx;
+  }
+  let sum = 0;
+  for (const gc of findDirectChildren(tblGrid, 'gridCol')) {
+    sum += Math.max(0, getIntAttr(gc, 'w') ?? 0);
+  }
+  return sum > 0 ? sum : ptToEmu(360);
+}
+
+function rescaleGridColsToTotalWidth(
+  doc: Document,
+  gfEl: Element,
+  tblGrid: Element,
+  totalCx: number,
+): void {
+  const gridCols = findDirectChildren(tblGrid, 'gridCol');
+  if (gridCols.length === 0 || totalCx <= 0) return;
+
+  const rawWidths = gridCols.map((gc) => Math.max(1, getIntAttr(gc, 'w') ?? 1));
+  const rawSum = rawWidths.reduce((acc, w) => acc + w, 0);
+  let allocated = 0;
+
+  gridCols.forEach((gc, idx) => {
+    const w =
+      idx === gridCols.length - 1
+        ? Math.max(1, totalCx - allocated)
+        : Math.max(1, Math.round((rawWidths[idx]! * totalCx) / rawSum));
+    allocated += w;
+    gc.setAttribute('w', String(w));
+  });
+
+  // Sync graphicFrame <p:xfrm><a:ext cx> to exact sum
+  let xfrm = findDirectChild(gfEl, 'xfrm');
+  if (!xfrm) {
+    xfrm = createPEl(doc, 'xfrm');
+    gfEl.insertBefore(xfrm, findDirectChild(gfEl, 'graphic'));
+  }
+  const off =
+    findDirectChild(xfrm, 'off') ?? insertBeforeEl(xfrm, createAEl(doc, 'off'), xfrm.firstChild);
+  if (!getAttr(off, 'x')) off.setAttribute('x', '0');
+  if (!getAttr(off, 'y')) off.setAttribute('y', '0');
+  const ext =
+    findDirectChild(xfrm, 'ext') ?? insertBeforeEl(xfrm, createAEl(doc, 'ext'), off.nextSibling);
+  ext.setAttribute('cx', String(allocated));
+}
+
+function syncTableGraphicFrameHeightFromRows(doc: Document, gfEl: Element, tbl: Element): void {
+  const trs = findDirectChildren(tbl, 'tr');
+  let totalCy = 0;
+  for (const tr of trs) {
+    totalCy += Math.max(0, getIntAttr(tr, 'h') ?? 0);
+  }
+  if (totalCy <= 0) return;
+  let xfrm = findDirectChild(gfEl, 'xfrm');
+  if (!xfrm) {
+    xfrm = createPEl(doc, 'xfrm');
+    gfEl.insertBefore(xfrm, findDirectChild(gfEl, 'graphic'));
+  }
+  const off =
+    findDirectChild(xfrm, 'off') ?? insertBeforeEl(xfrm, createAEl(doc, 'off'), xfrm.firstChild);
+  if (!getAttr(off, 'x')) off.setAttribute('x', '0');
+  if (!getAttr(off, 'y')) off.setAttribute('y', '0');
+  const ext =
+    findDirectChild(xfrm, 'ext') ?? insertBeforeEl(xfrm, createAEl(doc, 'ext'), off.nextSibling);
+  ext.setAttribute('cy', String(totalCy));
+}
+
 /**
  * Coordinates real OOXML DOM + OPC mutations and keeps the replica's `PresentationInitState`
  * 100% synchronized with canonical deterministic `p<sldId>` and `p<sldId>_s<cNvPrId>` IDs.
@@ -769,20 +927,86 @@ export class OoxmlDomMutator {
   private readonly slideAliasMap = new Map<string, string>();
   private readonly elementAliasMap = new Map<string, ElementHandleRecord>();
   private inheritanceResolver: DeckInheritanceResolver;
+  private resourceResolver?: OoxmlResourceResolver;
 
   constructor(
     pkg: OpcPackage,
     state: PresentationInitState,
     slideIdToPartUri: Map<string, string>,
+    resourceResolver?: OoxmlResourceResolver,
   ) {
     this.pkg = pkg;
     this.state = state;
     this.slideIdToPartUri = new Map(slideIdToPartUri);
     this.inheritanceResolver = new DeckInheritanceResolver(pkg);
+    this.resourceResolver = resourceResolver;
   }
 
   public getPackage(): OpcPackage {
     return this.pkg;
+  }
+
+  public setResourceResolver(fn: OoxmlResourceResolver | undefined): void {
+    this.resourceResolver = fn;
+  }
+
+  public getResourceResolver(): OoxmlResourceResolver | undefined {
+    return this.resourceResolver;
+  }
+
+  public getSlideIdToPartUriMap(): ReadonlyMap<string, string> {
+    return this.slideIdToPartUri;
+  }
+
+  public registerSlideAlias(aliasSlideId: string, canonicalSlideId: string): void {
+    if (aliasSlideId !== canonicalSlideId) {
+      this.slideAliasMap.set(aliasSlideId, canonicalSlideId);
+    }
+  }
+
+  public refreshFullStateFromPackage(): {
+    relationshipsByPart: Record<string, OoxmlRelationshipEntry[]>;
+    preservedOpaqueParts: string[];
+  } {
+    this.inheritanceResolver = new DeckInheritanceResolver(this.pkg);
+    const parsed = parseOpcPackageToSnapshot(this.pkg, new Uint8Array(0), this.state.id);
+    this.state.widthPt = parsed.snapshot.presentation.widthPt;
+    this.state.heightPt = parsed.snapshot.presentation.heightPt;
+    if (parsed.snapshot.presentation.theme !== undefined) {
+      this.state.theme = parsed.snapshot.presentation.theme;
+    } else {
+      delete this.state.theme;
+    }
+    this.state.slides.splice(0, this.state.slides.length, ...parsed.snapshot.presentation.slides);
+    this.slideIdToPartUri.clear();
+    for (const [slideId, partUri] of parsed.slideIdToPartUri.entries()) {
+      this.slideIdToPartUri.set(slideId, partUri);
+    }
+    return {
+      relationshipsByPart: parsed.snapshot.relationshipsByPart,
+      preservedOpaqueParts: parsed.snapshot.preservedOpaqueParts,
+    };
+  }
+
+  public removeElementByIdIfPresent(slideId: string, elementId: string): boolean {
+    try {
+      const target = this.resolveElementTarget(slideId, elementId);
+      const slideDoc = this.pkg.getMutableXmlDom(target.slidePartUri);
+      const spTree = findDirectChild(findDirectChild(slideDoc.documentElement, 'cSld'), 'spTree');
+      if (!spTree) return false;
+      const elDom = findDrawableElementByCNvPrId(spTree, target.cNvPrId);
+      if (!elDom || !elDom.parentNode) return false;
+      const rIdsBefore = collectReferencedRIdsInSlide(elDom);
+      elDom.parentNode.removeChild(elDom);
+      this.cleanupUnreferencedSlideRelationships(
+        target.slidePartUri,
+        slideDoc.documentElement,
+        rIdsBefore,
+      );
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   public resolveCanonicalSlideId(slideId: string): string {
@@ -940,61 +1164,141 @@ export class OoxmlDomMutator {
     }
   }
 
-  private resolveMediaPartForImage(sourceUri: string): string {
+  private countInternalPartReferencesInPackage(targetPartUri: string): number {
+    const normTarget = normalizePartUri(targetPartUri);
+    let count = 0;
+    for (const partUri of this.pkg.listPartUris()) {
+      if (!partUri.endsWith('.rels')) continue;
+      const owner = ownerPartUriForRels(partUri);
+      if (owner === null) continue;
+      for (const rel of this.pkg.rels.listRelationships(owner)) {
+        if (rel.targetMode !== 'External' && rel.resolvedTarget === normTarget) {
+          count += 1;
+        }
+      }
+    }
+    return count;
+  }
+
+  private cleanupOrphanMediaIfUnreferenced(mediaPartUri: string | undefined): void {
+    if (!mediaPartUri) return;
+    const norm = normalizePartUri(mediaPartUri);
+    if (!norm.startsWith('ppt/media/') || !this.pkg.hasPart(norm)) return;
+    if (this.countInternalPartReferencesInPackage(norm) === 0) {
+      this.pkg.deletePart(norm);
+      this.pkg.removeContentTypeOverride(norm);
+    }
+  }
+
+  private cleanupUnreferencedSlideRelationships(
+    slidePartUri: string,
+    slideRoot: Element | null | undefined,
+    candidateRIds: Iterable<string>,
+  ): void {
+    const remaining = collectReferencedRIdsInSlide(slideRoot);
+    for (const rId of candidateRIds) {
+      if (remaining.has(rId)) continue;
+      const rel = this.pkg.rels.getRelationshipById(slidePartUri, rId);
+      if (
+        rel &&
+        rel.typeUri !== REL_TYPE_SLIDE_LAYOUT &&
+        rel.typeUri !== REL_TYPE_NOTES_SLIDE
+      ) {
+        const oldTarget = rel.targetMode !== 'External' ? rel.resolvedTarget : undefined;
+        this.pkg.rels.removeRelationship(slidePartUri, rId);
+        this.cleanupOrphanMediaIfUnreferenced(oldTarget);
+      }
+    }
+  }
+
+  private resolveMediaPartForImage(sourceUri: string): {
+    mediaUri: string;
+    mediaBytes: Uint8Array;
+    mimeType: string;
+  } {
     const trimmed = sourceUri.trim();
 
-    // 1. Inline data:image/...;base64,... URI
-    const dataMatch = /^data:image\/([a-zA-Z0-9+.-]+);base64,(.+)$/s.exec(trimmed);
-    if (dataMatch) {
-      const rawSubtype = dataMatch[1]!.toLowerCase();
+    // 1. Inline data:image/(png|jpeg|jpg|gif|webp|svg+xml|bmp);base64,... (or utf8 SVG data URI)
+    const base64DataMatch = /^data:image\/([a-zA-Z0-9+.-]+);base64,(.+)$/is.exec(trimmed);
+    if (base64DataMatch) {
+      const rawSubtype = base64DataMatch[1]!.toLowerCase();
       const ext =
         rawSubtype === 'svg+xml'
           ? 'svg'
           : rawSubtype === 'jpeg'
             ? 'jpeg'
-            : rawSubtype.replace(/[^a-z0-9]/g, '') || 'png';
-      const bytes = Uint8Array.from(Buffer.from(dataMatch[2]!, 'base64'));
+            : rawSubtype === 'jpg'
+              ? 'jpg'
+              : rawSubtype.replace(/[^a-z0-9]/g, '') || 'png';
+      const mimeType = IMAGE_MIME_BY_EXT[ext] ?? `image/${ext}`;
+      const cleanBase64 = base64DataMatch[2]!.replace(/\s+/g, '');
+      const bytes = Uint8Array.from(Buffer.from(cleanBase64, 'base64'));
       const mediaUri = this.pkg.allocatePartNumberedUri('ppt/media', 'image', ext);
       this.pkg.setBinaryPart(mediaUri, bytes);
-      this.pkg.ensureContentTypeDefault(ext, IMAGE_MIME_BY_EXT[ext] ?? `image/${ext}`);
-      return mediaUri;
+      this.pkg.ensureContentTypeDefault(ext, mimeType);
+      return { mediaUri, mediaBytes: bytes, mimeType };
     }
 
-    // 2. Existing part already inside the OPC package
+    const utf8SvgDataMatch = /^data:image\/svg\+xml(?:;charset=utf-8|;utf8)?,(.+)$/is.exec(trimmed);
+    if (utf8SvgDataMatch) {
+      const decodedSvg = decodeURIComponent(utf8SvgDataMatch[1]!);
+      const bytes = encodeUtf8(decodedSvg);
+      const mediaUri = this.pkg.allocatePartNumberedUri('ppt/media', 'image', 'svg');
+      this.pkg.setBinaryPart(mediaUri, bytes);
+      this.pkg.ensureContentTypeDefault('svg', 'image/svg+xml');
+      return { mediaUri, mediaBytes: bytes, mimeType: 'image/svg+xml' };
+    }
+
+    // 2. Existing internal part already inside the OPC package (e.g. ppt/media/hero.png)
     const normCandidate = normalizePartUri(trimmed);
-    if (this.pkg.hasPart(normCandidate)) {
-      const ext = extname(normCandidate).replace(/^\./, '').toLowerCase() || 'png';
-      this.pkg.ensureContentTypeDefault(ext, IMAGE_MIME_BY_EXT[ext] ?? 'image/png');
-      return normCandidate;
+    if (normCandidate.length > 0 && this.pkg.hasPart(normCandidate)) {
+      const existingBytes = this.pkg.getRawBytes(normCandidate) ?? TRANSPARENT_1X1_PNG_BYTES;
+      const detected = detectImageFormatFromBytes(existingBytes);
+      const ext =
+        extname(normCandidate).replace(/^\./, '').toLowerCase() || detected?.ext || 'png';
+      const mimeType = IMAGE_MIME_BY_EXT[ext] ?? detected?.mimeType ?? 'image/png';
+      this.pkg.ensureContentTypeDefault(ext, mimeType);
+      return { mediaUri: normCandidate, mediaBytes: existingBytes, mimeType };
     }
 
-    // 3. Local filesystem path if readable, otherwise valid 1x1 PNG placeholder
-    let ext = extname(trimmed).replace(/^\./, '').toLowerCase();
-    if (!ext || !(ext in IMAGE_MIME_BY_EXT)) {
-      ext = 'png';
-    }
-    let mediaBytes: Uint8Array = TRANSPARENT_1X1_PNG_BYTES;
-    try {
-      if (!trimmed.startsWith('ppt/media/') && existsSync(trimmed)) {
-        mediaBytes = new Uint8Array(readFileSync(trimmed));
-      } else {
-        ext = 'png';
-      }
-    } catch {
-      ext = 'png';
-      mediaBytes = TRANSPARENT_1X1_PNG_BYTES;
+    // 3. Configured resourceResolver(uri)
+    if (this.resourceResolver) {
+      const resolvedBytes = this.resourceResolver(trimmed);
+      const detected = detectImageFormatFromBytes(resolvedBytes);
+      const rawExt = extname(trimmed).replace(/^\./, '').toLowerCase();
+      const ext = detected?.ext ?? (rawExt in IMAGE_MIME_BY_EXT ? rawExt : 'png');
+      const mimeType = detected?.mimeType ?? IMAGE_MIME_BY_EXT[ext] ?? 'image/png';
+      const mediaUri = this.pkg.allocatePartNumberedUri('ppt/media', 'image', ext);
+      this.pkg.setBinaryPart(mediaUri, resolvedBytes);
+      this.pkg.ensureContentTypeDefault(ext, mimeType);
+      return { mediaUri, mediaBytes: resolvedBytes, mimeType };
     }
 
+    // 4. Local filesystem path when called directly without resourceResolver, otherwise 1x1 PNG fallback
+    if (!trimmed.startsWith('ppt/media/') && existsSync(trimmed)) {
+      const diskBytes = new Uint8Array(readFileSync(trimmed));
+      const detected = detectImageFormatFromBytes(diskBytes);
+      const rawExt = extname(trimmed).replace(/^\./, '').toLowerCase();
+      const ext = detected?.ext ?? (rawExt in IMAGE_MIME_BY_EXT ? rawExt : 'png');
+      const mimeType = detected?.mimeType ?? IMAGE_MIME_BY_EXT[ext] ?? 'image/png';
+      const mediaUri = this.pkg.allocatePartNumberedUri('ppt/media', 'image', ext);
+      this.pkg.setBinaryPart(mediaUri, diskBytes);
+      this.pkg.ensureContentTypeDefault(ext, mimeType);
+      return { mediaUri, mediaBytes: diskBytes, mimeType };
+    }
+
+    let fallbackExt = extname(normCandidate).replace(/^\./, '').toLowerCase();
+    if (!normCandidate.startsWith('ppt/media/') || !fallbackExt || !(fallbackExt in IMAGE_MIME_BY_EXT)) {
+      fallbackExt = 'png';
+    }
     const mediaUri = normCandidate.startsWith('ppt/media/')
       ? normCandidate
-      : this.pkg.allocatePartNumberedUri('ppt/media', 'image', ext);
-    this.pkg.setBinaryPart(mediaUri, mediaBytes);
-    const actualExt = extname(mediaUri).replace(/^\./, '').toLowerCase() || ext;
-    this.pkg.ensureContentTypeDefault(
-      actualExt,
-      IMAGE_MIME_BY_EXT[actualExt] ?? 'image/png',
-    );
-    return mediaUri;
+      : this.pkg.allocatePartNumberedUri('ppt/media', 'image', fallbackExt);
+    this.pkg.setBinaryPart(mediaUri, TRANSPARENT_1X1_PNG_BYTES);
+    const actualExt = extname(mediaUri).replace(/^\./, '').toLowerCase() || fallbackExt;
+    const mimeType = IMAGE_MIME_BY_EXT[actualExt] ?? 'image/png';
+    this.pkg.ensureContentTypeDefault(actualExt, mimeType);
+    return { mediaUri, mediaBytes: TRANSPARENT_1X1_PNG_BYTES, mimeType };
   }
 
   public applyMutation(mutation: ScriptMutation): {
@@ -1370,7 +1674,7 @@ export class OoxmlDomMutator {
         });
 
         const boundsEmu = boundsPtToEmu(mutation.bounds);
-        const mediaUri = this.resolveMediaPartForImage(mutation.sourceUri);
+        const { mediaUri } = this.resolveMediaPartForImage(mutation.sourceUri);
         const rId = this.pkg.rels.addRelationship(slidePartUri, REL_TYPE_IMAGE, mediaUri);
 
         const picXml = [
@@ -1408,21 +1712,87 @@ export class OoxmlDomMutator {
           throw new Error(`Image element [${mutation.elementId}] not found`);
         }
 
-        const mediaUri = this.resolveMediaPartForImage(mutation.sourceUri);
-        const blipFill = findDirectChild(picEl, 'blipFill')!;
-        const blip = findDirectChild(blipFill, 'blip')!;
-        const oldRId = getAttr(blip, 'embed', NS_R);
-        const newRId = this.pkg.rels.addRelationship(target.slidePartUri, REL_TYPE_IMAGE, mediaUri);
+        const { mediaUri, mediaBytes, mimeType } = this.resolveMediaPartForImage(mutation.sourceUri);
+        let blipFill = findDirectChild(picEl, 'blipFill');
+        if (!blipFill) {
+          blipFill = createPEl(slideDoc, 'blipFill');
+          const spPrNode = findDirectChild(picEl, 'spPr');
+          if (spPrNode) {
+            picEl.insertBefore(blipFill, spPrNode);
+          } else {
+            picEl.appendChild(blipFill);
+          }
+        }
+        let blip = findDirectChild(blipFill, 'blip');
+        if (!blip) {
+          blip = createAEl(slideDoc, 'blip');
+          insertChildInOrder(blipFill, blip, BLIPFILL_CHILD_ORDER);
+        }
+
+        const oldEmbedRId = getAttr(blip, 'embed', NS_R);
+        const oldLinkRId = getAttr(blip, 'link', NS_R);
+        const oldRIds = [oldEmbedRId, oldLinkRId].filter((id): id is string => Boolean(id));
+
+        const newRId = this.pkg.rels.ensureRelationship(
+          target.slidePartUri,
+          REL_TYPE_IMAGE,
+          mediaUri,
+        );
+        if (oldLinkRId) {
+          blip.removeAttributeNS(NS_R, 'link');
+          blip.removeAttribute('r:link');
+        }
         setRAttr(slideDoc, blip, 'embed', newRId);
 
-        if (!mutation.cropToFit) {
-          removeChildrenByLocalNames(blipFill, ['srcRect']);
+        // Compute global frame dimensions in pt (handling both top-level and scaled <p:grpSp> children)
+        const spPr = findDirectChild(picEl, 'spPr');
+        const xfrm = findDirectChild(spPr, 'xfrm');
+        const off = findDirectChild(xfrm, 'off');
+        const ext = findDirectChild(xfrm, 'ext');
+        const localEmu: OoxmlBoundsEmu = {
+          x: getIntAttr(off, 'x') ?? 0,
+          y: getIntAttr(off, 'y') ?? 0,
+          cx: getIntAttr(ext, 'cx') ?? 0,
+          cy: getIntAttr(ext, 'cy') ?? 0,
+        };
+        const parentTransform = computeParentAffineTransformForDomNode(picEl);
+        const globalFramePt = projectLocalEmuToGlobalPt(localEmu, parentTransform);
+
+        removeChildrenByLocalNames(blipFill, ['srcRect', 'tile']);
+        if (!findDirectChild(blipFill, 'stretch')) {
+          const stretchEl = createAEl(slideDoc, 'stretch');
+          stretchEl.appendChild(createAEl(slideDoc, 'fillRect'));
+          insertChildInOrder(blipFill, stretchEl, BLIPFILL_CHILD_ORDER);
         }
-        if (oldRId && oldRId !== newRId) {
-          const stillUsed = collectReferencedRIdsInSlide(slideDoc.documentElement);
-          if (!stillUsed.has(oldRId)) {
-            this.pkg.rels.removeRelationship(target.slidePartUri, oldRId);
+
+        if (mutation.cropToFit) {
+          const dims = sniffImageDimensions(mediaBytes, mimeType);
+          if (dims && dims.width > 0 && dims.height > 0) {
+            const srcRect = computeCenterCropSrcRect(
+              dims.width,
+              dims.height,
+              globalFramePt.width,
+              globalFramePt.height,
+            );
+            if (srcRect.l > 0 || srcRect.t > 0 || srcRect.r > 0 || srcRect.b > 0) {
+              const srcRectEl = createAEl(slideDoc, 'srcRect');
+              if (srcRect.l > 0) srcRectEl.setAttribute('l', String(srcRect.l));
+              if (srcRect.t > 0) srcRectEl.setAttribute('t', String(srcRect.t));
+              if (srcRect.r > 0) srcRectEl.setAttribute('r', String(srcRect.r));
+              if (srcRect.b > 0) srcRectEl.setAttribute('b', String(srcRect.b));
+              insertChildInOrder(blipFill, srcRectEl, BLIPFILL_CHILD_ORDER);
+            }
           }
+        }
+
+        // Clean up old unreferenced relationship(s) and orphan media if ref-count drops to 0
+        const retiredRIds = oldRIds.filter((id) => id !== newRId);
+        if (retiredRIds.length > 0) {
+          this.cleanupUnreferencedSlideRelationships(
+            target.slidePartUri,
+            slideDoc.documentElement,
+            retiredRIds,
+          );
         }
 
         this.refreshSingleElementState(
@@ -1687,40 +2057,65 @@ export class OoxmlDomMutator {
 
         if (mutation.type === 'table_insert_row') {
           const trs = findDirectChildren(tbl, 'tr');
-          const cols = findDirectChildren(findDirectChild(tbl, 'tblGrid'), 'gridCol').length || 1;
-          const defaultRowH = getIntAttr(trs[trs.length - 1], 'h') ?? ptToEmu(36);
-          const cellXml =
-            '<a:tc xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr lang="en-US" dirty="0"/></a:p></a:txBody><a:tcPr/></a:tc>';
-          const trEl = importFragmentElement(
-            slideDoc,
-            `<a:tr xmlns:a="${NS_A}" h="${defaultRowH}">${cellXml.repeat(cols)}</a:tr>`,
-          );
+          const cols =
+            findDirectChildren(findDirectChild(tbl, 'tblGrid'), 'gridCol').length ||
+            (trs[0] ? findDirectChildren(trs[0], 'tc').length : 1) ||
+            1;
+          const refTr =
+            (mutation.rowIndex > 0 ? trs[mutation.rowIndex - 1] : trs[0]) ?? trs[trs.length - 1];
+          const refTcs = findDirectChildren(refTr, 'tc');
+          const defaultRowH = getIntAttr(refTr, 'h') ?? ptToEmu(36);
+
+          const trEl = createAEl(slideDoc, 'tr');
+          trEl.setAttribute('h', String(defaultRowH));
+          for (let c = 0; c < cols; c += 1) {
+            trEl.appendChild(createStyledEmptyTableCellDom(slideDoc, refTcs[c]));
+          }
+
           if (mutation.rowIndex >= 0 && mutation.rowIndex < trs.length) {
             tbl.insertBefore(trEl, trs[mutation.rowIndex]!);
           } else {
             tbl.appendChild(trEl);
           }
+          syncTableGraphicFrameHeightFromRows(slideDoc, gfEl, tbl);
         } else if (mutation.type === 'table_remove_row') {
           const trs = findDirectChildren(tbl, 'tr');
           const victim = trs[mutation.rowIndex];
-          if (victim) tbl.removeChild(victim);
+          if (victim) {
+            tbl.removeChild(victim);
+            syncTableGraphicFrameHeightFromRows(slideDoc, gfEl, tbl);
+          }
         } else if (mutation.type === 'table_insert_column') {
-          const tblGrid = findDirectChild(tbl, 'tblGrid')!;
+          let tblGrid = findDirectChild(tbl, 'tblGrid');
+          if (!tblGrid) {
+            tblGrid = createAEl(slideDoc, 'tblGrid');
+            const firstTr = findDirectChild(tbl, 'tr');
+            tbl.insertBefore(tblGrid, firstTr);
+          }
           const gridCols = findDirectChildren(tblGrid, 'gridCol');
-          const defaultColW = getIntAttr(gridCols[gridCols.length - 1], 'w') ?? ptToEmu(120);
+          const totalCx = getTableTotalWidthEmu(gfEl, tblGrid);
+          const refGridCol =
+            (mutation.colIndex > 0 ? gridCols[mutation.colIndex - 1] : gridCols[0]) ??
+            gridCols[gridCols.length - 1];
+          const provisionalColW =
+            getIntAttr(refGridCol, 'w') ??
+            Math.max(1, Math.round(totalCx / Math.max(1, gridCols.length)));
+
           const newCol = createAEl(slideDoc, 'gridCol');
-          newCol.setAttribute('w', String(defaultColW));
+          newCol.setAttribute('w', String(provisionalColW));
           if (mutation.colIndex >= 0 && mutation.colIndex < gridCols.length) {
             tblGrid.insertBefore(newCol, gridCols[mutation.colIndex]!);
           } else {
             tblGrid.appendChild(newCol);
           }
+          rescaleGridColsToTotalWidth(slideDoc, gfEl, tblGrid, totalCx);
+
           for (const tr of findDirectChildren(tbl, 'tr')) {
             const tcs = findDirectChildren(tr, 'tc');
-            const tcEl = importFragmentElement(
-              slideDoc,
-              `<a:tc xmlns:a="${NS_A}"><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr lang="en-US" dirty="0"/></a:p></a:txBody><a:tcPr/></a:tc>`,
-            );
+            const refTc =
+              (mutation.colIndex > 0 ? tcs[mutation.colIndex - 1] : tcs[0]) ??
+              tcs[tcs.length - 1];
+            const tcEl = createStyledEmptyTableCellDom(slideDoc, refTc);
             if (mutation.colIndex >= 0 && mutation.colIndex < tcs.length) {
               tr.insertBefore(tcEl, tcs[mutation.colIndex]!);
             } else {
@@ -1730,8 +2125,10 @@ export class OoxmlDomMutator {
         } else if (mutation.type === 'table_remove_column') {
           const tblGrid = findDirectChild(tbl, 'tblGrid');
           const gridCols = findDirectChildren(tblGrid, 'gridCol');
+          const totalCx = getTableTotalWidthEmu(gfEl, tblGrid);
           if (tblGrid && gridCols[mutation.colIndex]) {
             tblGrid.removeChild(gridCols[mutation.colIndex]!);
+            rescaleGridColsToTotalWidth(slideDoc, gfEl, tblGrid, totalCx);
           }
           for (const tr of findDirectChildren(tbl, 'tr')) {
             const tcs = findDirectChildren(tr, 'tc');
@@ -1749,24 +2146,30 @@ export class OoxmlDomMutator {
               if (r === mutation.startRow && c === mutation.startCol) {
                 tc.removeAttribute('hMerge');
                 tc.removeAttribute('vMerge');
-                if (mutation.rowSpan > 1) tc.setAttribute('rowSpan', String(mutation.rowSpan));
-                if (mutation.colSpan > 1) tc.setAttribute('gridSpan', String(mutation.colSpan));
+                if (mutation.rowSpan > 1) {
+                  tc.setAttribute('rowSpan', String(mutation.rowSpan));
+                } else {
+                  tc.removeAttribute('rowSpan');
+                }
+                if (mutation.colSpan > 1) {
+                  tc.setAttribute('gridSpan', String(mutation.colSpan));
+                } else {
+                  tc.removeAttribute('gridSpan');
+                }
               } else {
                 tc.removeAttribute('rowSpan');
                 tc.removeAttribute('gridSpan');
                 if (r === mutation.startRow) {
+                  tc.removeAttribute('vMerge');
                   tc.setAttribute('hMerge', '1');
                 } else if (c === mutation.startCol) {
+                  tc.removeAttribute('hMerge');
                   tc.setAttribute('vMerge', '1');
-                  if (mutation.colSpan > 1) tc.setAttribute('gridSpan', String(mutation.colSpan));
                 } else {
                   tc.setAttribute('vMerge', '1');
                   tc.setAttribute('hMerge', '1');
                 }
-                const txBody = findDirectChild(tc, 'txBody');
-                if (txBody) {
-                  setTxBodyPlainTextPreservingStyle(slideDoc, txBody, '');
-                }
+                clearTableSlaveCellTxBody(slideDoc, tc);
               }
             }
           }
@@ -1774,7 +2177,11 @@ export class OoxmlDomMutator {
           const tr = findDirectChildren(tbl, 'tr')[mutation.row];
           const tc = findDirectChildren(tr, 'tc')[mutation.col];
           if (tc) {
-            const tcPr = findDirectChild(tc, 'tcPr') ?? appendChildEl(tc, createAEl(slideDoc, 'tcPr'));
+            let tcPr = findDirectChild(tc, 'tcPr');
+            if (!tcPr) {
+              tcPr = createAEl(slideDoc, 'tcPr');
+              insertChildInOrder(tc, tcPr, TC_CHILD_ORDER);
+            }
             removeChildrenByLocalNames(tcPr, FILL_NODE_NAMES);
             insertChildInOrder(
               tcPr,
@@ -1995,21 +2402,13 @@ export class OoxmlDomMutator {
         const rIdsBefore = collectReferencedRIdsInSlide(elDom);
         elDom.parentNode.removeChild(elDom);
 
-        // Reference-counted orphan relationship cleanup
+        // Reference-counted orphan relationship & media cleanup
         if (rIdsBefore.size > 0) {
-          const rIdsRemaining = collectReferencedRIdsInSlide(slideDoc.documentElement);
-          for (const candidateRId of rIdsBefore) {
-            if (!rIdsRemaining.has(candidateRId)) {
-              const rel = this.pkg.rels.getRelationshipById(target.slidePartUri, candidateRId);
-              if (
-                rel &&
-                rel.typeUri !== REL_TYPE_SLIDE_LAYOUT &&
-                rel.typeUri !== REL_TYPE_NOTES_SLIDE
-              ) {
-                this.pkg.rels.removeRelationship(target.slidePartUri, candidateRId);
-              }
-            }
-          }
+          this.cleanupUnreferencedSlideRelationships(
+            target.slidePartUri,
+            slideDoc.documentElement,
+            rIdsBefore,
+          );
         }
 
         this.refreshSingleSlideState(target.canonicalSlideId);

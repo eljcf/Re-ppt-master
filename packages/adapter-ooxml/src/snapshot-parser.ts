@@ -862,6 +862,10 @@ function parseTableGraphicFrame(
             if ((headMeta.rowSpan ?? 1) < neededRowSpan) {
               headMeta.rowSpan = neededRowSpan;
             }
+            const neededColSpan = c - head[1] + 1;
+            if ((headMeta.colSpan ?? 1) < neededColSpan) {
+              headMeta.colSpan = neededColSpan;
+            }
           }
         } else if (isHMerge && c > 0) {
           const leftMeta = cellMeta[r]?.[c - 1];
@@ -892,7 +896,7 @@ function parseTableGraphicFrame(
       }
 
       const txBody = findDirectChild(tc, 'txBody');
-      const rich = parseTextBodyRich(txBody, env.inheritance.otherDefaults, env.inheritance);
+      const rich = parseTextBodyRich(txBody, {}, env.inheritance);
       cells[r]![c] = rich.text;
 
       const tcPr = findDirectChild(tc, 'tcPr');
