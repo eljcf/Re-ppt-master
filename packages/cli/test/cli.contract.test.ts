@@ -25,6 +25,23 @@ describe('@re-ppt-master/cli native stdin (-), inline (-e), and single-step atom
       expect(stdinParsed.source).toEqual({ mode: 'stdin' });
     }
 
+    const inspectParsed = parseCliArgs([
+      'inspect',
+      'deck.pptx',
+      '--pages',
+      '0,2-4',
+      '--elements',
+      'p256_s2,p256_s4',
+      '--fields',
+      'text,style,table',
+    ]);
+    expect(inspectParsed.command).toBe('inspect');
+    if (inspectParsed.command === 'inspect') {
+      expect(inspectParsed.pageIndices).toEqual([0, 2, 3, 4]);
+      expect(inspectParsed.elementIds).toEqual(['p256_s2', 'p256_s4']);
+      expect(inspectParsed.fields).toEqual(['text', 'style', 'table']);
+    }
+
     expect(() => parseCliArgs(['diff', 'deck.pptx'])).toThrow(CliParseError);
 
     let savedSlideCount = 0;

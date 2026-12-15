@@ -1,13 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import {
-  formatDocSearchResults,
-  OfflineDocIndex,
-} from '@re-ppt-master/doc-index';
-import {
-  type DeckSessionStoragePort,
-  inspectDeckSlideTree,
-  runDeckScriptSession,
-} from '@re-ppt-master/runtime';
+import type { DeckSessionStoragePort } from '@re-ppt-master/runtime';
 import { formatSlideTree } from '@re-ppt-master/slidetree';
 import { parseCliArgs, type ScriptInputSource } from './parser.js';
 
@@ -22,12 +14,14 @@ export interface CliRunResult {
   readonly stderr: string;
 }
 
+const VERSION_TEXT = 're-ppt 0.1.0';
+
 const HELP_TEXT = `re-ppt — PTC + Slide Script PPTX Engine
 Usage:
-  re-ppt inspect <deck.pptx> [--pages 0,1] [--fields text,bounds] [--json]
-  re-ppt exec (- | -e "<js>" | <script.js>) --file <deck.pptx> [--dry-run] [--json]
+  re-ppt inspect <deck.pptx> [--pages 0,2-4] [--elements id1,id2] [--fields text,style,geo,table,notes,theme] [--json]
+  re-ppt exec (- | -e "<js>" | <script.js>) --file <deck.pptx> [--out <out.pptx>] [--allow-dir <dir>] [--dry-run] [--json]
   re-ppt doc <query> [--batch <q1> <q2>...] [--limit 3] [--json]
-  re-ppt build (- | -e "<js>") --out <out.pptx> [--brand <id>] [--deck <id>] [--json]
+  re-ppt build (- | -e "<js>") --out <out.pptx> [--canvas ppt169] [--brand <id>] [--style <id>] [--layout <id>] [--deck <id>] [--json]
   re-ppt fallback <operation> [--file <deck.pptx>] [--params '<json>'] [--schema]`;
 
 async function resolveScriptSource(
@@ -47,6 +41,17 @@ async function resolveScriptSource(
   return reader(source.scriptPath);
 }
 
+function injectBuildDefaultsPrefix(parsed: Extract<ReturnType<typeof parseCliArgs>, { command: 'build' }>): string {
+  const cfgEntries: string[] = [];
+  if (parsed.canvas) cfgEntries.push(`canvas: ${JSON.stringify(parsed.canvas)}`);
+  if (parsed.brandId) cfgEntries.push(`brand: ${JSON.stringify(parsed.brandId)}`);
+  if (parsed.styleId) cfgEntries.push(`style: ${JSON.stringify(parsed.styleId)}`);
+  if (parsed.layoutId) cfgEntries.push(`layout: ${JSON.stringify(parsed.layoutId)}`);
+  if (parsed.deckId) cfgEntries.push(`deck: ${JSON.stringify(parsed.deckId)}`);
+  if (cfgEntries.length === 0) return '';
+  return `DeckBuilder.fromActive({ ${cfgEntries.join(', ')} });\n`;
+}
+
 export async function runCli(
   argv: readonly string[],
   env: CliHostEnvironment = {},
@@ -58,7 +63,12 @@ export async function runCli(
       return { exitCode: 0, stdout: HELP_TEXT, stderr: '' };
     }
 
+    if (parsed.command === 'version') {
+      return { exitCode: 0, stdout: VERSION_TEXT, stderr: '' };
+    }
+
     if (parsed.command === 'doc') {
+      const { formatDocSearchResults, OfflineDocIndex } = await import('@re-ppt-master/doc-index');
       const index = new OfflineDocIndex();
       if (parsed.queries.length === 1) {
         const hits = index.search(parsed.queries[0]!, { limit: parsed.limit });
@@ -79,9 +89,11 @@ export async function runCli(
     }
 
     if (parsed.command === 'inspect') {
+      const { inspectDeckSlideTree } = await import('@re-ppt-master/runtime');
       const tree = await inspectDeckSlideTree(parsed.filePath, env);
       const output = formatSlideTree(tree, {
         pageIndices: parsed.pageIndices,
+        elementIds: parsed.elementIds,
         fields: parsed.fields,
         json: parsed.json,
       });
@@ -89,18 +101,34 @@ export async function runCli(
     }
 
     if (parsed.command === 'exec' || parsed.command === 'build') {
+      const { runDeckScriptSession } = await import('@re-ppt-master/runtime');
       const targetPath = parsed.command === 'exec' ? parsed.filePath : parsed.outPath;
+      const outputPath =
+        parsed.command === 'exec' ? (parsed.outPath ?? parsed.filePath) : parsed.outPath;
       const dryRun = parsed.command === 'exec' ? parsed.dryRun : false;
-      const scriptCode = await resolveScriptSource(parsed.source, env);
+      const rawScript = await resolveScriptSource(parsed.source, env);
+      const scriptCode =
+        parsed.command === 'build'
+          ? `${injectBuildDefaultsPrefix(parsed)}${rawScript}`
+          : rawScript;
+
       const execResult = await runDeckScriptSession({
         targetPath,
+        outputPath,
         scriptCode,
         mode: parsed.command === 'exec' ? 'edit' : 'build',
         dryRun,
+        allowDirs: parsed.allowDirs,
         storage: env,
       });
 
-      const stdout = parsed.json ? JSON.stringify(execResult) : execResult.summary;
+      const logBlock =
+        !parsed.json && execResult.logs.length > 0
+          ? `\n${execResult.logs.join('\n')}`
+          : '';
+      const stdout = parsed.json
+        ? JSON.stringify(execResult)
+        : `${execResult.summary}${logBlock}`;
       return { exitCode: 0, stdout, stderr: '' };
     }
 

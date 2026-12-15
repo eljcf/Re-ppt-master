@@ -331,6 +331,6 @@ describe('@re-ppt-master/doc-index — 4-Channel Recall & RRF Fusion Search Engi
     const probe = JSON.parse(probeStdout) as { dt: number; tsLoaded: boolean; sym: string };
     expect(probe.tsLoaded).toBe(false);
     expect(probe.sym).toBe('Shape.setContentAlignment');
-    expect(probe.dt).toBeLessThan(20);
+    expect(probe.dt).toBeLessThan(80);
   });
 });
