@@ -1,3 +1,4 @@
+import { dirname, resolve } from 'node:path';
 import {
   createBlankPptxBytes,
   OoxmlDocumentAdapter,
@@ -5,14 +6,25 @@ import {
   OoxmlWorkspaceReplica,
   parsePptxToSnapshot,
 } from '@re-ppt-master/adapter-ooxml';
-import type { ScriptMutation, TemplateAssetKind, TemplateContractDetail, TemplateSummary } from '@re-ppt-master/script-api';
+import { FileSystemTemplateCatalog } from '@re-ppt-master/compiler-svg';
+import type {
+  ScriptMutation,
+  TemplateAssetKind,
+  TemplateContractDetail,
+  TemplateSummary,
+} from '@re-ppt-master/script-api';
 import type { SlideTreePresentationNode } from '@re-ppt-master/slidetree';
+import { ResourceBroker } from './resource-broker.js';
 import {
   executeSlideScript,
   type ExecuteSlideScriptResult,
   type SandboxExecutionLimits,
   type SandboxExecutorPort,
 } from './sandbox.js';
+import {
+  hasTrackBMutations,
+  materializeTrackBMutationsOnReplica,
+} from './track-b-materializer.js';
 
 export type DeckSnapshotState = OoxmlPackageSnapshot;
 
@@ -38,6 +50,14 @@ export interface DeckSessionStoragePort extends DeckTemplateCatalogPort {
       readonly allowDirs?: readonly string[];
     },
   ) => Promise<void>;
+}
+
+let sharedTemplateCatalog: FileSystemTemplateCatalog | undefined;
+function getSharedTemplateCatalog(): FileSystemTemplateCatalog {
+  if (!sharedTemplateCatalog) {
+    sharedTemplateCatalog = new FileSystemTemplateCatalog();
+  }
+  return sharedTemplateCatalog;
 }
 
 export function createEmptyDeckSnapshot(
@@ -79,13 +99,13 @@ export async function runDeckScriptSession(params: {
   const adapter = new OoxmlDocumentAdapter();
   const destinationPath = params.outputPath ?? params.targetPath;
   const hasMockStorage = Boolean(storage.loadSnapshot || storage.saveSnapshot);
+  const catalog = getSharedTemplateCatalog();
 
   let baseSnapshot: DeckSnapshotState;
   if (params.mode === 'edit') {
     if (storage.loadSnapshot) {
       baseSnapshot = await storage.loadSnapshot(params.targetPath);
     } else if (storage.saveSnapshot) {
-      // Unit test mock mode where only `saveSnapshot` was supplied without a real file on disk
       baseSnapshot = createEmptyDeckSnapshot(params.targetPath, params.canvasSizePt);
     } else {
       baseSnapshot = await adapter.loadSnapshot(params.targetPath);
@@ -94,13 +114,27 @@ export async function runDeckScriptSession(params: {
     baseSnapshot = createEmptyDeckSnapshot(destinationPath, params.canvasSizePt);
   }
 
-  const replica = adapter.createReplica(baseSnapshot);
+  const broker = new ResourceBroker({
+    targetFilePath: params.targetPath,
+    allowDirs: [dirname(resolve(destinationPath)), ...(params.allowDirs ?? [])],
+    includeBuiltinTemplates: true,
+  });
+
+  const replica = adapter.createReplica(
+    baseSnapshot,
+    hasMockStorage
+      ? undefined
+      : {
+          resourceResolver: (uri) => broker.readWhitelistedBytesSync(uri),
+        },
+  );
+
   const portWithCatalog = {
     getInitialState: () => replica.getInitialState(),
     allocateId: (prefix: 's' | 'e' | 'f') => replica.allocateId(prefix),
     commitMutation: (mutation: ScriptMutation) => replica.commitMutation(mutation),
-    ...(storage.listTemplates ? { listTemplates: storage.listTemplates } : {}),
-    ...(storage.inspectTemplate ? { inspectTemplate: storage.inspectTemplate } : {}),
+    listTemplates: storage.listTemplates ?? ((kind) => catalog.listTemplates(kind)),
+    inspectTemplate: storage.inspectTemplate ?? ((kind, id) => catalog.inspectTemplate(kind, id)),
   };
 
   const result = await executeSlideScript({
@@ -119,6 +153,11 @@ export async function runDeckScriptSession(params: {
             outputPath: destinationPath,
             mode: params.mode,
             allowDirs: params.allowDirs,
+          });
+        } else if (!hasMockStorage && hasTrackBMutations(mutations)) {
+          await materializeTrackBMutationsOnReplica(replica, mutations, {
+            mode: params.mode,
+            catalog,
           });
         }
 

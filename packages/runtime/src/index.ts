@@ -59,6 +59,12 @@ export {
   createEmptyDeckSnapshot,
   type DeckSessionStoragePort,
   type DeckSnapshotState,
+  type DeckTemplateCatalogPort,
   inspectDeckSlideTree,
   runDeckScriptSession,
 } from './host.js';
+
+export {
+  hasTrackBMutations,
+  materializeTrackBMutationsOnReplica,
+} from './track-b-materializer.js';

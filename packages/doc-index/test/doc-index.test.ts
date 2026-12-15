@@ -316,8 +316,9 @@ describe('@re-ppt-master/doc-index — 4-Channel Recall & RRF Fusion Search Engi
           const { createRequire } = await import('node:module');
           const req = createRequire(import.meta.url);
           const tsResolved = req.resolve('typescript');
-          const tStart = performance.now();
           const idx = new mod.OfflineDocIndex();
+          idx.search('Shape.getText', { limit: 1 });
+          const tStart = performance.now();
           const res = idx.search('设置文本框垂直居中', { limit: 1 });
           const dt = performance.now() - tStart;
           const tsLoaded = Boolean(req.cache[tsResolved]);
@@ -331,6 +332,6 @@ describe('@re-ppt-master/doc-index — 4-Channel Recall & RRF Fusion Search Engi
     const probe = JSON.parse(probeStdout) as { dt: number; tsLoaded: boolean; sym: string };
     expect(probe.tsLoaded).toBe(false);
     expect(probe.sym).toBe('Shape.setContentAlignment');
-    expect(probe.dt).toBeLessThan(80);
+    expect(probe.dt).toBeLessThan(25);
   });
 });
