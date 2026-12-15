@@ -68,3 +68,14 @@ export {
   hasTrackBMutations,
   materializeTrackBMutationsOnReplica,
 } from './track-b-materializer.js';
+
+export {
+  type FallbackOperationName,
+  type FallbackOperationSchema,
+  listFallbackOperationSchemas,
+  renderSlideTreePageToPngBytes,
+  resolveFallbackOperationSchema,
+  runFallbackOperation,
+  type RunFallbackOperationParams,
+  type RunFallbackOperationResult,
+} from './fallback.js';

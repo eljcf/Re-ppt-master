@@ -8,10 +8,37 @@ export {
 } from './units.js';
 
 export {
+  buildBlankSlideXml,
+  buildNotesSlideXml,
   createBlankPptxBytes,
   type CreateBlankPptxOptions,
   TRANSPARENT_1X1_PNG_BYTES,
 } from './blank-pptx.js';
+
+export {
+  buildChartWorkbookXlsxBytes,
+  buildWorksheetXlsxBytes,
+  type ChartWorksheetInput,
+  type ChartWorksheetSeriesData,
+  columnIndexToExcelLetter,
+  readWorksheetFromXlsxBytes,
+  type WorksheetCellValue,
+} from './xlsx-writer.js';
+
+export {
+  applySlideTransitionsToPackage,
+  type ChartSeriesUpdateInput,
+  type ExtractedMediaAsset,
+  extractMediaFromPackage,
+  type SlideTransitionFallbackParams,
+  type SlideTransitionFallbackResult,
+  type UpdateChartDataFallbackParams,
+  type UpdateChartDataFallbackResult,
+  updateNativeChartDataInPackage,
+  type UpdateSmartArtTextFallbackParams,
+  type UpdateSmartArtTextFallbackResult,
+  updateSmartArtTextInPackage,
+} from './fallback-ops.js';
 
 export {
   makeRelativeOpcTarget,

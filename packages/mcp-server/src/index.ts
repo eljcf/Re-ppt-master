@@ -12,3 +12,11 @@ export {
   type McpServerDependencies,
   RePptMcpServer,
 } from './server.js';
+
+export {
+  type AgentConfigOptions,
+  type AgentMcpConfigSnippet,
+  ALL_SUPPORTED_AGENT_HOSTS,
+  generateAgentMcpConfig,
+  type SupportedAgentHost,
+} from './agent-configs.js';

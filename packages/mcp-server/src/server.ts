@@ -6,6 +6,7 @@ import {
   type DeckSessionStoragePort,
   inspectDeckSlideTree,
   runDeckScriptSession,
+  runFallbackOperation,
 } from '@re-ppt-master/runtime';
 import {
   formatSlideTree,
@@ -31,6 +32,33 @@ export interface JsonRpcResponse {
     readonly code: number;
     readonly message: string;
   };
+}
+
+function buildDeckConfigPrefix(args: Record<string, unknown>): string {
+  const cfgEntries: string[] = [];
+  const canvas = args['canvas'];
+  const brand = args['brand'] ?? args['brandId'];
+  const style = args['style'] ?? args['styleId'];
+  const layout = args['layout'] ?? args['layoutId'];
+  const deck = args['deck'] ?? args['deckTemplateId'];
+
+  if (typeof canvas === 'string' && canvas.trim().length > 0) {
+    cfgEntries.push(`canvas: ${JSON.stringify(canvas.trim())}`);
+  }
+  if (typeof brand === 'string' && brand.trim().length > 0) {
+    cfgEntries.push(`brand: ${JSON.stringify(brand.trim())}`);
+  }
+  if (typeof style === 'string' && style.trim().length > 0) {
+    cfgEntries.push(`style: ${JSON.stringify(style.trim())}`);
+  }
+  if (typeof layout === 'string' && layout.trim().length > 0) {
+    cfgEntries.push(`layout: ${JSON.stringify(layout.trim())}`);
+  }
+  if (typeof deck === 'string' && deck.trim().length > 0) {
+    cfgEntries.push(`deck: ${JSON.stringify(deck.trim())}`);
+  }
+  if (cfgEntries.length === 0) return '';
+  return `DeckBuilder.fromActive({ ${cfgEntries.join(', ')} });\n`;
 }
 
 export class RePptMcpServer {
@@ -91,20 +119,25 @@ export class RePptMcpServer {
             name === 'execute_script'
               ? String(args['output_path'] ?? args['outPath'] ?? targetPath)
               : targetPath;
-          const script = String(args['script'] ?? '');
+          const rawScript = String(args['script'] ?? '');
           const dryRun = Boolean(args['dry_run'] ?? args['dryRun'] ?? false);
           const allowDirs = Array.isArray(args['allow_dirs'])
             ? (args['allow_dirs'] as string[])
-            : undefined;
+            : Array.isArray(args['allowDirs'])
+              ? (args['allowDirs'] as string[])
+              : undefined;
 
-          if (!targetPath || !script) {
+          if (!targetPath || !rawScript) {
             throw new Error(`${name} requires target path and script`);
           }
+
+          const scriptCode =
+            name === 'build_deck' ? `${buildDeckConfigPrefix(args)}${rawScript}` : rawScript;
 
           const result = await runDeckScriptSession({
             targetPath,
             outputPath,
-            scriptCode: script,
+            scriptCode,
             mode: name === 'execute_script' ? 'edit' : 'build',
             dryRun,
             allowDirs,
@@ -120,14 +153,14 @@ export class RePptMcpServer {
         }
 
         case 'search_api': {
-          const limit = typeof args['limit'] === 'number' ? args['limit'] : 3;
+          const limit = typeof args['limit'] === 'number' ? args['limit'] : 2;
           const batch = Array.isArray(args['queries'])
             ? (args['queries'] as string[])
             : Array.isArray(args['batch'])
               ? (args['batch'] as string[])
               : undefined;
           if (batch && batch.length > 0) {
-            const grouped = this.docIndex.searchBatch(batch, { limit });
+            const grouped = this.docIndex.searchBatch(batch.slice(0, 10), { limit });
             const text = Object.entries(grouped)
               .map(([q, hits]) => `## ${q}\n${formatDocSearchResults(hits)}`)
               .join('\n\n');
@@ -146,13 +179,32 @@ export class RePptMcpServer {
           if (!operation) {
             throw new Error('fallback_op requires `operation`');
           }
+          const filePath =
+            args['file_path'] !== undefined
+              ? String(args['file_path'])
+              : args['filePath'] !== undefined
+                ? String(args['filePath'])
+                : undefined;
+          const outputPath =
+            args['output_path'] !== undefined
+              ? String(args['output_path'])
+              : args['outputPath'] !== undefined
+                ? String(args['outputPath'])
+                : undefined;
+          const params =
+            args['params'] && typeof args['params'] === 'object' && !Array.isArray(args['params'])
+              ? (args['params'] as Record<string, unknown>)
+              : undefined;
+
+          const fallbackRes = await runFallbackOperation({
+            operation,
+            ...(filePath ? { filePath } : {}),
+            ...(outputPath ? { outputPath } : {}),
+            ...(params ? { params } : {}),
+          });
+
           return {
-            content: [
-              {
-                type: 'text',
-                text: `[fallback_op:${operation}] accepted for ${String(args['file_path'] ?? args['filePath'] ?? '<unspecified>')}`,
-              },
-            ],
+            content: [{ type: 'text', text: fallbackRes.summary }],
           };
         }
 
@@ -172,19 +224,32 @@ export class RePptMcpServer {
   }
 
   public async handleJsonRpc(req: JsonRpcRequest): Promise<JsonRpcResponse | null> {
+    // Notifications have no `id` (e.g. `notifications/initialized`, `notifications/cancelled`)
     if (req.id === undefined) {
       return null;
     }
 
     if (req.method === 'initialize') {
+      const clientProto =
+        typeof req.params?.['protocolVersion'] === 'string'
+          ? req.params['protocolVersion']
+          : '2024-11-05';
       return {
         jsonrpc: '2.0',
         id: req.id,
         result: {
-          protocolVersion: '2024-11-05',
+          protocolVersion: clientProto,
           capabilities: { tools: {} },
           serverInfo: { name: 're-ppt-master', version: '0.1.0' },
         },
+      };
+    }
+
+    if (req.method === 'ping') {
+      return {
+        jsonrpc: '2.0',
+        id: req.id,
+        result: {},
       };
     }
 
@@ -204,6 +269,22 @@ export class RePptMcpServer {
         jsonrpc: '2.0',
         id: req.id,
         result: callResult,
+      };
+    }
+
+    if (req.method === 'resources/list') {
+      return {
+        jsonrpc: '2.0',
+        id: req.id,
+        result: { resources: [] },
+      };
+    }
+
+    if (req.method === 'prompts/list') {
+      return {
+        jsonrpc: '2.0',
+        id: req.id,
+        result: { prompts: [] },
       };
     }
 

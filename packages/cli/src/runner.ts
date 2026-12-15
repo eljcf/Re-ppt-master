@@ -133,20 +133,33 @@ export async function runCli(
     }
 
     if (parsed.command === 'fallback') {
-      if (parsed.showSchema) {
-        const schemaMsg = `Fallback schema for ${parsed.operation}: accepts --file <deck.pptx> --params '<json>'`;
-        return {
-          exitCode: 0,
-          stdout: parsed.json
-            ? JSON.stringify({ operation: parsed.operation, schema: schemaMsg })
-            : schemaMsg,
-          stderr: '',
-        };
+      const { runFallbackOperation } = await import('@re-ppt-master/runtime');
+      let parsedParams: Record<string, unknown> | undefined;
+      if (parsed.paramsJson) {
+        try {
+          const decoded: unknown = JSON.parse(parsed.paramsJson);
+          if (!decoded || typeof decoded !== 'object' || Array.isArray(decoded)) {
+            throw new Error('`--params` must be a JSON object.');
+          }
+          parsedParams = decoded as Record<string, unknown>;
+        } catch (parseErr) {
+          throw new Error(
+            `Invalid JSON for --params: ${parseErr instanceof Error ? parseErr.message : String(parseErr)}`,
+          );
+        }
       }
-      const msg = `[fallback:${parsed.operation}] queued on ${parsed.filePath ?? '<unspecified>'}`;
+
+      const fallbackRes = await runFallbackOperation({
+        operation: parsed.operation,
+        ...(parsed.filePath !== undefined ? { filePath: parsed.filePath } : {}),
+        ...(parsed.outPath !== undefined ? { outputPath: parsed.outPath } : {}),
+        ...(parsedParams !== undefined ? { params: parsedParams } : {}),
+        showSchema: parsed.showSchema,
+      });
+
       return {
         exitCode: 0,
-        stdout: parsed.json ? JSON.stringify({ ok: true, message: msg }) : msg,
+        stdout: parsed.json ? JSON.stringify(fallbackRes) : fallbackRes.summary,
         stderr: '',
       };
     }

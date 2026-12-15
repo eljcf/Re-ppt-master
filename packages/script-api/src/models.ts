@@ -3654,7 +3654,8 @@ export class Presentation {
   /** @internal */
   public _duplicateSlideInternal(source: Slide): Slide {
     const active = this.getSlides();
-    const sourceIdx = active.indexOf(source);
+    const sourceId = source.getObjectId();
+    const sourceIdx = active.findIndex((s) => s.getObjectId() === sourceId);
     const insertIdx = sourceIdx >= 0 ? sourceIdx + 1 : active.length;
     return this._duplicateSlideAtIndexInternal(source, insertIdx);
   }
@@ -3686,16 +3687,15 @@ export class Presentation {
         `Slide.move(${String(targetIndex)}) out of bounds (expected 0..${active.length - 1})`,
       );
     }
+    const targetSlideId = slide.getObjectId();
     this.port.commitMutation({
       type: 'move_slide',
-      slideId: slide.getObjectId(),
+      slideId: targetSlideId,
       targetIndex,
     });
-    const rawIdx = this.slides.indexOf(slide);
-    if (rawIdx >= 0) {
-      this.slides.splice(rawIdx, 1);
-    }
-    this._insertSlideHandleAtActiveIndex(slide, targetIndex);
+    const rawIdx = this.slides.findIndex((s) => !s.isRemoved() && s.getObjectId() === targetSlideId);
+    const movedHandle = rawIdx >= 0 ? this.slides.splice(rawIdx, 1)[0]! : slide;
+    this._insertSlideHandleAtActiveIndex(movedHandle, targetIndex);
   }
 
   /** @internal */

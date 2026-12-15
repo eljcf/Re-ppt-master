@@ -9,6 +9,7 @@ export interface JsonSchemaProperty {
   readonly type: 'string' | 'number' | 'boolean' | 'array' | 'object';
   readonly description: string;
   readonly items?: { readonly type: 'string' | 'number' };
+  readonly enum?: readonly string[];
   readonly default?: unknown;
 }
 
@@ -26,6 +27,8 @@ export const MAX_ALLOWED_MCP_META_TOOLS = 5 as const;
 
 /**
  * Code Mode MCP Meta-Tools (strictly 5 tools — atomic tool proliferation is forbidden).
+ * Schema fields match `docs/specs/slide-script-and-mcp-spec.md` §3.3 while handlers remain
+ * backward-compatible with camelCase aliases (`filePath`, `outPath`, `dryRun`, `query`, `batch`).
  */
 const RAW_META_TOOLS: readonly McpToolDefinition[] = [
   {
@@ -35,40 +38,64 @@ const RAW_META_TOOLS: readonly McpToolDefinition[] = [
     inputSchema: {
       type: 'object',
       properties: {
-        filePath: { type: 'string', description: 'Target .pptx file path' },
-        pageIndices: {
+        file_path: { type: 'string', description: 'Target .pptx file path' },
+        pages: {
+          type: 'string',
+          description: 'Optional 0-based page range spec (e.g. "0,2-4")',
+        },
+        element_ids: {
           type: 'array',
-          items: { type: 'number' },
-          description: 'Optional 0-based page indices filter',
+          items: { type: 'string' },
+          description: 'Optional element IDs to drill into',
         },
         fields: {
           type: 'array',
           items: { type: 'string' },
-          description: 'Optional compact field slice (e.g. ["text", "bounds"])',
+          description: 'Optional compact field slice (e.g. ["text", "style", "geo", "table", "notes", "theme"])',
+        },
+        format: {
+          type: 'string',
+          enum: ['text', 'json'],
+          description: 'Output format (defaults to compact "text"; use "json" only for machine parsing)',
+          default: 'text',
         },
       },
-      required: ['filePath'],
+      required: ['file_path'],
     },
   },
   {
     name: 'execute_script',
     description:
-      'Execute synchronous GAS-style Slide Script (SlidesApp, pt units) inside an isolated QuickJS-ng WASM sandbox + Workspace; commits atomically and verifies readback by default.',
+      'Execute synchronous GAS-style Slide Script (SlidesApp + DeckBuilder, pt units) inside an isolated QuickJS-ng WASM sandbox + Workspace; commits atomically and verifies readback by default.',
     inputSchema: {
       type: 'object',
       properties: {
-        filePath: { type: 'string', description: 'Target .pptx file path' },
+        file_path: { type: 'string', description: 'Target .pptx file path' },
         script: {
           type: 'string',
           description: 'Inline synchronous JavaScript using SlidesApp.getActivePresentation()',
         },
-        dryRun: {
+        output_path: {
+          type: 'string',
+          description: 'Optional output .pptx path (defaults to atomic in-place overwrite of file_path)',
+        },
+        dry_run: {
           type: 'boolean',
           description: 'Optional preview flag; defaults to false (direct atomic save + readback verify)',
           default: false,
         },
+        return_touched_tree: {
+          type: 'boolean',
+          description: 'Return updated compact SlideTree overview after commit (default true)',
+          default: true,
+        },
+        allow_dirs: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'Additional whitelisted local directories readable via ResourceBroker for image insertion/replacement',
+        },
       },
-      required: ['filePath', 'script'],
+      required: ['file_path', 'script'],
     },
   },
   {
@@ -78,13 +105,16 @@ const RAW_META_TOOLS: readonly McpToolDefinition[] = [
     inputSchema: {
       type: 'object',
       properties: {
-        query: { type: 'string', description: 'Single symbol or natural language intent' },
-        batch: {
+        queries: {
           type: 'array',
           items: { type: 'string' },
-          description: 'Optional batch of queries to resolve in a single turn',
+          description: 'Batch of 1..10 symbols or natural-language queries resolved offline in <5ms',
         },
-        limit: { type: 'number', description: 'Max hits per query (default: 3)', default: 3 },
+        query: {
+          type: 'string',
+          description: 'Optional single symbol or natural-language query shorthand',
+        },
+        limit: { type: 'number', description: 'Max hits per query (default: 2)', default: 2 },
       },
       required: [],
     },
@@ -92,31 +122,63 @@ const RAW_META_TOOLS: readonly McpToolDefinition[] = [
   {
     name: 'build_deck',
     description:
-      'Generate a high-aesthetic native .pptx deck from scratch in one batch call using brand/layout/deck templates and SVG-to-DrawingML compilation.',
+      'Generate a high-aesthetic native .pptx deck from scratch in one batch call using brand/layout/deck/style templates and native DrawingML compilation.',
     inputSchema: {
       type: 'object',
       properties: {
-        outPath: { type: 'string', description: 'Output .pptx file path' },
+        output_path: { type: 'string', description: 'Output .pptx file path' },
         script: {
           type: 'string',
-          description: 'Batch generation JS script invoking SlidesApp.DeckBuilder or Slide.insertSvgFragment()',
+          description: 'Batch generation JS script invoking DeckBuilder / SlidesApp',
         },
-        brandId: { type: 'string', description: 'Optional brand template ID' },
-        deckTemplateId: { type: 'string', description: 'Optional deck template ID' },
+        canvas: {
+          type: 'string',
+          description: 'Canvas preset: ppt169 (default) | ppt43 | a4_landscape | a4_portrait | xiaohongshu',
+          default: 'ppt169',
+        },
+        brand: { type: 'string', description: 'Optional brand template ID (e.g. anthropic, mckinsey, tencent)' },
+        style: { type: 'string', description: 'Optional visual style ID (e.g. mbb-consulting, product-launch)' },
+        layout: { type: 'string', description: 'Optional layout pack ID (e.g. presentation_core, report_core)' },
+        deck: { type: 'string', description: 'Optional full deck template ID (e.g. 中国电信, 中汽研)' },
+        dry_run: { type: 'boolean', description: 'Preview without writing output file (default false)', default: false },
+        allow_dirs: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'Optional whitelisted local image directories',
+        },
+        return_touched_tree: {
+          type: 'boolean',
+          description: 'Return compact SlideTree overview of generated deck (default true)',
+          default: true,
+        },
       },
-      required: ['outPath', 'script'],
+      required: ['output_path', 'script'],
     },
   },
   {
     name: 'fallback_op',
     description:
-      'Dedicated escape hatch for long-tail native OOXML capabilities marked UNSUPPORTED(TYPE) in SlideTree (e.g. chart workbook series, SmartArt text, slide transitions).',
+      'Dedicated escape hatch for long-tail native OOXML capabilities marked UNSUPPORTED(TYPE) in SlideTree (transitions incl. morph, native chart data + xlsx hot-update, SmartArt text, media extraction, slide previews).',
     inputSchema: {
       type: 'object',
       properties: {
-        operation: { type: 'string', description: 'Fallback operation identifier' },
-        filePath: { type: 'string', description: 'Target .pptx file path' },
-        params: { type: 'object', description: 'Operation-specific parameters' },
+        operation: {
+          type: 'string',
+          enum: [
+            'list_ops',
+            'get_schema',
+            'update_slide_transition',
+            'update_page_transition',
+            'update_chart_data',
+            'update_smartart_text',
+            'export_slide_previews',
+            'extract_media',
+          ],
+          description: 'Fallback operation identifier',
+        },
+        file_path: { type: 'string', description: 'Target .pptx file path' },
+        output_path: { type: 'string', description: 'Optional output .pptx file path for mutating operations' },
+        params: { type: 'object', description: 'Operation-specific parameters (call get_schema to inspect)' },
       },
       required: ['operation'],
     },
