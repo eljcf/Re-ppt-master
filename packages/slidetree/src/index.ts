@@ -1,16 +1,24 @@
 export type {
   FormatSlideTreeOptions,
+  PageElementNodeJson,
+  SlideNodeJson,
   SlideTreeBoundsPt,
+  SlideTreeComputedStyle,
   SlideTreeConnectorBinding,
   SlideTreeElementNode,
   SlideTreeFieldName,
   SlideTreeGroupNode,
   SlideTreeImageNode,
+  SlideTreeJson,
   SlideTreeLineNode,
   SlideTreePageNode,
+  SlideTreePlaceholderRole,
   SlideTreePresentationNode,
+  SlideTreeRunStyleSummary,
   SlideTreeShapeNode,
+  SlideTreeTableCellSnapshot,
   SlideTreeTableNode,
+  SlideTreeThemeSnapshot,
   SlideTreeUnsupportedNode,
 } from './types.js';
 
@@ -20,4 +28,5 @@ export {
   formatPt,
   formatSlideTree,
   hasBoxDrawingCharacters,
+  parsePageRangeSpec,
 } from './formatter.js';

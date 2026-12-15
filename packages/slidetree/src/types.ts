@@ -193,3 +193,76 @@ export interface FormatSlideTreeOptions {
   fields?: SlideTreeFieldName[];
   json?: boolean;
 }
+
+export interface PageElementNodeJson {
+  id: string;
+  kind: 'SHAPE' | 'IMAGE' | 'TABLE' | 'LINE' | 'GROUP' | 'UNSUPPORTED';
+  unsupportedType?:
+    | 'CHART'
+    | 'SMARTART'
+    | 'VIDEO'
+    | 'AUDIO'
+    | 'OLE_OBJECT'
+    | 'MODEL_3D'
+    | 'INK'
+    | string;
+  placeholderRole?: string;
+  geometryType?: string;
+  boxPt: { x: number; y: number; w: number; h: number };
+  rotationDeg?: number;
+  flags?: Array<'list' | 'link' | 'merged' | 'crop' | 'formula' | 'locked'>;
+  text?: string;
+  alt?: string;
+  title?: string;
+  connector?: {
+    category: 'STRAIGHT' | 'BENT' | 'CURVED';
+    start?: { elementId: string; siteIndex: number };
+    end?: { elementId: string; siteIndex: number };
+    arrow?: 'start' | 'end' | 'both';
+  };
+  tableMeta?: {
+    rows: number;
+    cols: number;
+    merged: boolean;
+    colWidthsPt?: number[];
+    rowHeightsPt?: number[];
+    cells?: Array<{
+      r: number;
+      c: number;
+      rowSpan: number;
+      colSpan: number;
+      mergedInto?: [number, number];
+      text: string;
+    }>;
+  };
+  style?: Record<string, unknown>;
+  children?: PageElementNodeJson[];
+}
+
+export interface SlideNodeJson {
+  index: number;
+  id: string;
+  layoutName?: string;
+  background: string;
+  hidden: boolean;
+  hasNotes: boolean;
+  notesText?: string;
+  elements: PageElementNodeJson[];
+}
+
+export interface SlideTreeJson {
+  version: '1.0';
+  presentation: {
+    slideCount: number;
+    widthPt: number;
+    heightPt: number;
+    themeName?: string;
+    themeColors?: Record<string, string>;
+  };
+  slides: SlideNodeJson[];
+  /** Backward-compatible top-level mirrors */
+  slideCount: number;
+  widthPt: number;
+  heightPt: number;
+  pages: SlideTreePageNode[];
+}
