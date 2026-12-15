@@ -1,4 +1,9 @@
 import type { BoundsPt } from '@re-ppt-master/script-api';
+import {
+  type BatchSvgDeckCompileOutput,
+  type BatchSvgDeckCompileRequest,
+  SubprocessPythonBridgeTransport,
+} from './python-bridge.js';
 import type { BrandTemplateMeta } from './templates.js';
 
 export type CompilerBackendKind = 'python-bridge' | 'native-ts';
@@ -70,6 +75,7 @@ export interface PythonBridgeTransportPort {
   readonly scratchTmpDir?: string;
   readonly timeoutMs?: number;
   invoke(request: PythonBridgeRpcRequest): Promise<PythonBridgeRpcResponse>;
+  compileSlidesToPptx?(request: BatchSvgDeckCompileRequest): Promise<BatchSvgDeckCompileOutput>;
 }
 
 export function inspectSvgMarkupBaseline(svgMarkup: string): SvgQualityDiagnostic[] {
@@ -101,12 +107,27 @@ export class PythonBridgeCompiler implements SvgCompilerPort {
   public readonly backend: CompilerBackendKind = 'python-bridge';
   private readonly transport: PythonBridgeTransportPort;
 
-  constructor(transport: PythonBridgeTransportPort) {
-    this.transport = transport;
+  constructor(transport?: PythonBridgeTransportPort) {
+    this.transport = transport ?? new SubprocessPythonBridgeTransport();
   }
 
   public inspectQuality(svgMarkup: string): readonly SvgQualityDiagnostic[] {
     return inspectSvgMarkupBaseline(svgMarkup);
+  }
+
+  public async compileSlidesToPptx(
+    request: BatchSvgDeckCompileRequest,
+  ): Promise<BatchSvgDeckCompileOutput> {
+    if (this.transport.compileSlidesToPptx) {
+      return this.transport.compileSlidesToPptx(request);
+    }
+    const fallbackSubprocess = new SubprocessPythonBridgeTransport({
+      upstreamRootDir: this.transport.upstreamRootDir,
+      pythonExecutable: this.transport.pythonExecutable,
+      scratchTmpDir: this.transport.scratchTmpDir,
+      timeoutMs: this.transport.timeoutMs,
+    });
+    return fallbackSubprocess.compileSlidesToPptx(request);
   }
 
   public async compile(input: SvgCompileInput): Promise<CompiledDrawingMlOutput> {
