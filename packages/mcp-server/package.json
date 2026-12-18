@@ -3,9 +3,28 @@
   "version": "0.1.0",
   "description": "Layer 1 Code Mode MCP Server exposing strictly 5 meta-tools over stdio",
   "license": "MIT",
+  "publishConfig": {
+    "access": "public"
+  },
   "repository": {
     "type": "git",
-    "url": "https://github.com/eljcf/re-ppt-master.git"
+    "url": "https://github.com/eljcf/re-ppt-master.git",
+    "directory": "packages/mcp-server"
+  },
+  "homepage": "https://github.com/eljcf/re-ppt-master#readme",
+  "bugs": {
+    "url": "https://github.com/eljcf/re-ppt-master/issues"
+  },
+  "keywords": [
+    "pptx",
+    "powerpoint",
+    "mcp",
+    "mcp-server",
+    "model-context-protocol",
+    "ai-agent"
+  ],
+  "engines": {
+    "node": ">=20.0.0"
   },
   "type": "module",
   "bin": {
@@ -20,8 +39,13 @@
   },
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
+  "scripts": {
+    "prepack": "node ../../scripts/prepare-dist.mjs --chmod-bins --sync-legal"
+  },
   "files": [
-    "dist"
+    "dist",
+    "LICENSE",
+    "NOTICE"
   ],
   "dependencies": {
     "@re-ppt-master/doc-index": "workspace:*",

@@ -13,7 +13,7 @@
     "node": ">=20.0.0"
   },
   "scripts": {
-    "build": "tsc -b packages/script-api packages/slidetree packages/adapter-ooxml packages/compiler-svg packages/doc-index packages/runtime packages/cli packages/mcp-server",
+    "build": "tsc -b packages/script-api packages/slidetree packages/adapter-ooxml packages/compiler-svg packages/doc-index packages/runtime packages/cli packages/mcp-server && node scripts/prepare-dist.mjs",
     "typecheck": "pnpm run build && tsc --noEmit -p tests/tsconfig.json && tsc --noEmit -p benchmarks/tsconfig.json",
     "test": "vitest run",
     "clean": "tsc -b --clean packages/script-api packages/slidetree packages/adapter-ooxml packages/compiler-svg packages/doc-index packages/runtime packages/cli packages/mcp-server"

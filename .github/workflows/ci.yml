@@ -1,0 +1,94 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify-zero-python:
+    name: Zero-Python Build, Test & Release Gates
+    runs-on: ubuntu-latest
+    env:
+      # Explicitly disable Python and upstream checkout to guarantee 100% zero-Python runtime parity
+      REPPT_PYTHON_BIN: /nonexistent/python-disabled
+      REPPT_UPSTREAM_DIR: /nonexistent/upstream-disabled
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Build & bundle package assets
+        run: pnpm build
+
+      - name: Run zero-Python unit, integration, worker isolation & benchmark suite
+        run: pnpm test
+
+      - name: Verify architecture, SKILL.md, script-api, MCP tools, doc-index AST & npm pack gates
+        run: node scripts/ci-gates.mjs
+
+  verify-libreoffice-render:
+    name: LibreOffice Headless Render Verification
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # Explicitly disable Python and upstream checkout to guarantee 100% zero-Python runtime parity
+      REPPT_PYTHON_BIN: /nonexistent/python-disabled
+      REPPT_UPSTREAM_DIR: /nonexistent/upstream-disabled
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install LibreOffice Impress, Poppler & lightweight fonts
+        run: |
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            libreoffice-impress \
+            libreoffice-math \
+            poppler-utils \
+            fonts-dejavu-core \
+            fonts-liberation
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build & bundle package assets
+        run: pnpm build
+
+      - name: Verify LibreOffice headless PPTX to PDF/PNG rendering
+        run: node scripts/verify-libreoffice-render.mjs --require-soffice

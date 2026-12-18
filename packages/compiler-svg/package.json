@@ -1,11 +1,30 @@
 {
   "name": "@re-ppt-master/compiler-svg",
   "version": "0.1.0",
-  "description": "Layer 3 high-aesthetic SVG-to-DrawingML compiler port with Phase-1 Python bridge and Phase-2 pure TypeScript contracts plus brand/layout/deck template metadata",
+  "description": "Layer 3 zero-Python pure TypeScript/WASM SVG-to-DrawingML compiler with bundled brand/layout/deck/style/chart/table templates and optional Python differential bridge",
   "license": "MIT",
+  "publishConfig": {
+    "access": "public"
+  },
   "repository": {
     "type": "git",
-    "url": "https://github.com/eljcf/re-ppt-master.git"
+    "url": "https://github.com/eljcf/re-ppt-master.git",
+    "directory": "packages/compiler-svg"
+  },
+  "homepage": "https://github.com/eljcf/re-ppt-master#readme",
+  "bugs": {
+    "url": "https://github.com/eljcf/re-ppt-master/issues"
+  },
+  "keywords": [
+    "pptx",
+    "svg-to-pptx",
+    "drawingml",
+    "omml",
+    "charts",
+    "templates"
+  ],
+  "engines": {
+    "node": ">=20.0.0"
   },
   "type": "module",
   "exports": {
@@ -17,14 +36,31 @@
   },
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
+  "scripts": {
+    "prepack": "node ../../scripts/prepare-dist.mjs --sync-templates --sync-legal"
+  },
   "files": [
     "dist",
-    "assets"
+    "assets",
+    "LICENSE",
+    "NOTICE"
   ],
   "dependencies": {
     "@re-ppt-master/adapter-ooxml": "workspace:*",
     "@re-ppt-master/script-api": "workspace:*",
     "@xmldom/xmldom": "^0.9.12",
     "fflate": "^0.8.4"
+  },
+  "peerDependencies": {
+    "pathkit-wasm": "*",
+    "harfbuzzjs": "*"
+  },
+  "peerDependenciesMeta": {
+    "pathkit-wasm": {
+      "optional": true
+    },
+    "harfbuzzjs": {
+      "optional": true
+    }
   }
 }

@@ -3,3 +3,6 @@ packages:
 
 allowBuilds:
   esbuild: true
+
+# Keep optional peerDependencies (pathkit-wasm, harfbuzzjs) out of workspace auto-install
+autoInstallPeers: false

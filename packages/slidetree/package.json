@@ -3,9 +3,26 @@
   "version": "0.1.0",
   "description": "Compact 2-space indented SlideTree formatter with global pt coordinates and compact --fields slicing",
   "license": "MIT",
+  "publishConfig": {
+    "access": "public"
+  },
   "repository": {
     "type": "git",
-    "url": "https://github.com/eljcf/re-ppt-master.git"
+    "url": "https://github.com/eljcf/re-ppt-master.git",
+    "directory": "packages/slidetree"
+  },
+  "homepage": "https://github.com/eljcf/re-ppt-master#readme",
+  "bugs": {
+    "url": "https://github.com/eljcf/re-ppt-master/issues"
+  },
+  "keywords": [
+    "pptx",
+    "slidetree",
+    "accessibility-tree",
+    "ai-agent"
+  ],
+  "engines": {
+    "node": ">=20.0.0"
   },
   "type": "module",
   "exports": {
@@ -17,7 +34,12 @@
   },
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
+  "scripts": {
+    "prepack": "node ../../scripts/prepare-dist.mjs --sync-legal"
+  },
   "files": [
-    "dist"
+    "dist",
+    "LICENSE",
+    "NOTICE"
   ]
 }

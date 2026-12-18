@@ -16,3 +16,10 @@ upstream/
 
 # Local isolated Python runtime for Phase 2 PythonBridgeCompiler
 .venv/
+
+# Synced build/publish bundle of skills/re-ppt-master/templates
+packages/compiler-svg/assets/templates/
+
+# Synced build/publish copies of root LICENSE & NOTICE (populated by scripts/prepare-dist.mjs)
+packages/*/LICENSE
+packages/*/NOTICE

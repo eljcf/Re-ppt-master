@@ -1,0 +1,126 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Run pnpm publish with --dry-run (do not publish to npm)'
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Verify & Publish Workspace Packages
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # Explicitly disable Python and upstream checkout to guarantee 100% zero-Python runtime parity
+      REPPT_PYTHON_BIN: /nonexistent/python-disabled
+      REPPT_UPSTREAM_DIR: /nonexistent/upstream-disabled
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          registry-url: 'https://registry.npmjs.org'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Build & bundle package assets
+        run: pnpm build
+
+      - name: Run tests
+        run: pnpm test
+
+      - name: Verify architecture, SKILL.md, script-api, MCP tools, doc-index AST & npm pack gates
+        run: node scripts/ci-gates.mjs
+
+      - name: Verify package versions match git tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          node --input-type=module - <<'EOF'
+          import { readdirSync, readFileSync } from 'node:fs';
+          import { join } from 'node:path';
+
+          const refName = process.env.GITHUB_REF_NAME ?? '';
+          const expected = refName.replace(/^v/, '');
+          if (!expected) {
+            console.error('Expected a v*.*.* tag in GITHUB_REF_NAME.');
+            process.exit(1);
+          }
+
+          const pkgDirs = readdirSync('packages', { withFileTypes: true })
+            .filter((entry) => entry.isDirectory())
+            .map((entry) => entry.name)
+            .sort();
+
+          if (pkgDirs.length !== 8) {
+            console.error(`Expected 8 workspace packages, found ${pkgDirs.length}: ${pkgDirs.join(', ')}`);
+            process.exit(1);
+          }
+
+          const mismatches = [];
+          for (const dir of pkgDirs) {
+            const pkgPath = join('packages', dir, 'package.json');
+            const pkg = JSON.parse(readFileSync(pkgPath, 'utf8'));
+            if (pkg.version !== expected) {
+              mismatches.push(`${pkg.name} (${pkgPath}): ${pkg.version} !== ${expected}`);
+            }
+          }
+
+          const rootPkg = JSON.parse(readFileSync('package.json', 'utf8'));
+          if (rootPkg.version && rootPkg.version !== expected) {
+            mismatches.push(`${rootPkg.name} (package.json): ${rootPkg.version} !== ${expected}`);
+          }
+
+          if (mismatches.length > 0) {
+            console.error(`Package version mismatch for tag ${refName} (expected ${expected}):`);
+            for (const mismatch of mismatches) {
+              console.error(`  - ${mismatch}`);
+            }
+            process.exit(1);
+          }
+
+          console.log(`Verified all ${pkgDirs.length} workspace packages (and root) match tag ${refName} (${expected}).`);
+          EOF
+
+      - name: Publish workspace packages
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          DRY_RUN: ${{ (github.event_name == 'workflow_dispatch' && inputs.dry_run != false) && 'true' || 'false' }}
+        run: |
+          if [ "$DRY_RUN" = "true" ]; then
+            echo "Running manual release dry-run (no packages will be published to npm)."
+            pnpm -r publish --access public --no-git-checks --dry-run
+          else
+            if [ -z "${NODE_AUTH_TOKEN:-}" ] || [ "${NODE_AUTH_TOKEN}" = "XXXXX-XXXXX-XXXXX-XXXXX" ]; then
+              echo "::error::Cannot publish to npm without NPM_TOKEN secret. Set secrets.NPM_TOKEN in repository settings, or trigger workflow_dispatch with dry_run=true."
+              exit 1
+            fi
+            pnpm -r publish --access public --no-git-checks
+          fi

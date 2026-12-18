@@ -3,9 +3,27 @@
   "version": "0.1.0",
   "description": "Code-synced offline API search, GAS misguess auto-correction, and fallback tool routing",
   "license": "MIT",
+  "publishConfig": {
+    "access": "public"
+  },
   "repository": {
     "type": "git",
-    "url": "https://github.com/eljcf/re-ppt-master.git"
+    "url": "https://github.com/eljcf/re-ppt-master.git",
+    "directory": "packages/doc-index"
+  },
+  "homepage": "https://github.com/eljcf/re-ppt-master#readme",
+  "bugs": {
+    "url": "https://github.com/eljcf/re-ppt-master/issues"
+  },
+  "keywords": [
+    "pptx",
+    "api-docs",
+    "bm25",
+    "offline-search",
+    "ai-agent"
+  ],
+  "engines": {
+    "node": ">=20.0.0"
   },
   "type": "module",
   "exports": {
@@ -17,8 +35,13 @@
   },
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
+  "scripts": {
+    "prepack": "node ../../scripts/prepare-dist.mjs --sync-legal"
+  },
   "files": [
-    "dist"
+    "dist",
+    "LICENSE",
+    "NOTICE"
   ],
   "dependencies": {
     "@re-ppt-master/script-api": "workspace:*"

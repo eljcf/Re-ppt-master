@@ -3,9 +3,28 @@
   "version": "0.1.0",
   "description": "Layer 2 engine-agnostic Google Apps Script style Slide Script API with zero external or Node dependencies",
   "license": "MIT",
+  "publishConfig": {
+    "access": "public"
+  },
   "repository": {
     "type": "git",
-    "url": "https://github.com/eljcf/re-ppt-master.git"
+    "url": "https://github.com/eljcf/re-ppt-master.git",
+    "directory": "packages/script-api"
+  },
+  "homepage": "https://github.com/eljcf/re-ppt-master#readme",
+  "bugs": {
+    "url": "https://github.com/eljcf/re-ppt-master/issues"
+  },
+  "keywords": [
+    "pptx",
+    "powerpoint",
+    "slides-app",
+    "slide-script",
+    "ptc",
+    "ai-agent"
+  ],
+  "engines": {
+    "node": ">=20.0.0"
   },
   "type": "module",
   "exports": {
@@ -17,7 +36,12 @@
   },
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
+  "scripts": {
+    "prepack": "node ../../scripts/prepare-dist.mjs --sync-legal"
+  },
   "files": [
-    "dist"
+    "dist",
+    "LICENSE",
+    "NOTICE"
   ]
 }
