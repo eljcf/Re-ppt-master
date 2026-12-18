@@ -1,4 +1,6 @@
 import { execFileSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { OpcPackage, verifyPptxBytesIntegrity } from '@re-ppt-master/adapter-ooxml';
 import {
@@ -15,6 +17,25 @@ import {
   SubprocessPythonBridgeTransport,
 } from '@re-ppt-master/compiler-svg';
 
+function hasPythonBridgeRuntime(): boolean {
+  const upstreamDir = resolveUpstreamRootDir();
+  if (!existsSync(join(upstreamDir, 'skills', 'ppt-master', 'scripts', 'svg_to_pptx.py'))) {
+    return false;
+  }
+  const pyBin = resolvePythonExecutable();
+  try {
+    execFileSync(pyBin, ['-B', '-c', 'import pptx, xlsxwriter'], {
+      stdio: 'ignore',
+      env: { ...process.env, PYTHONDONTWRITEBYTECODE: '1' },
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const HAS_PYTHON_BRIDGE = hasPythonBridgeRuntime();
+
 describe('Phase 2: FileSystemTemplateCatalog, SubprocessPythonBridgeTransport & SVG Synthesizer', () => {
   it('auto-discovers Python venv, upstream root, and templates root from inside git worktrees', () => {
     const pyBin = resolvePythonExecutable();
@@ -22,7 +43,11 @@ describe('Phase 2: FileSystemTemplateCatalog, SubprocessPythonBridgeTransport & 
     const templatesDir = resolveTemplatesRootDir();
 
     expect(pyBin.length).toBeGreaterThan(0);
-    expect(upstreamDir).toContain('ppt-master');
+    if (process.env.REPPT_UPSTREAM_DIR?.trim()) {
+      expect(upstreamDir).toBe(resolve(process.env.REPPT_UPSTREAM_DIR.trim()));
+    } else {
+      expect(upstreamDir).toContain('ppt-master');
+    }
     expect(templatesDir).toContain('templates');
   });
 
@@ -283,17 +308,19 @@ describe('Phase 2: FileSystemTemplateCatalog, SubprocessPythonBridgeTransport & 
       const notes1Xml = decoder.decode(pkg.getRawBytes('ppt/notesSlides/notesSlide1.xml'));
       expect(notes1Xml).toContain('Opening executive summary slide.');
 
-      // 5. Verify 100% clean upstream repository (zero __pycache__ or stray files!)
+      // 5. Verify 100% clean upstream repository (zero __pycache__ or stray files!) when present
       const upstreamDir = resolveUpstreamRootDir();
-      const gitStatus = execFileSync('git', ['-C', upstreamDir, 'status', '--short'], {
-        encoding: 'utf8',
-      }).trim();
-      expect(gitStatus).toBe('');
+      if (existsSync(join(upstreamDir, '.git'))) {
+        const gitStatus = execFileSync('git', ['-C', upstreamDir, 'status', '--short'], {
+          encoding: 'utf8',
+        }).trim();
+        expect(gitStatus).toBe('');
+      }
     },
     45_000,
   );
 
-  it(
+  it.skipIf(!HAS_PYTHON_BRIDGE)(
     'wires SubprocessPythonBridgeTransport into PythonBridgeCompiler.compile() for single pt-viewBox SVG fragments',
     async () => {
       const transport = new SubprocessPythonBridgeTransport();
@@ -481,12 +508,14 @@ describe('Phase 2: FileSystemTemplateCatalog, SubprocessPythonBridgeTransport & 
       const slide5Xml = decoder.decode(pkg.getRawBytes('ppt/slides/slide5.xml'));
       expect(slide5Xml).toContain('show="0"');
 
-      // Upstream git status remains 100% clean
+      // Upstream git status remains 100% clean when present
       const upstreamDir = resolveUpstreamRootDir();
-      const gitStatus = execFileSync('git', ['-C', upstreamDir, 'status', '--short'], {
-        encoding: 'utf8',
-      }).trim();
-      expect(gitStatus).toBe('');
+      if (existsSync(join(upstreamDir, '.git'))) {
+        const gitStatus = execFileSync('git', ['-C', upstreamDir, 'status', '--short'], {
+          encoding: 'utf8',
+        }).trim();
+        expect(gitStatus).toBe('');
+      }
     },
     45_000,
   );

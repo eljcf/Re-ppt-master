@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { dirname, extname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { resolveTemplatesRootDir } from '@re-ppt-master/compiler-svg';
 import type { ResourceWhitelistBridgePort } from './sandbox.js';
 
 export const DEFAULT_MAX_RESOURCE_BYTES = 25 * 1024 * 1024; // 25 MB
@@ -91,17 +92,26 @@ function isWithinCanonicalRoot(rootDir: string, candidateFile: string): boolean 
   return rel !== '' && !rel.startsWith('..') && !isAbsolute(rel);
 }
 
-function resolveDefaultBuiltinTemplatesDir(): string | undefined {
+function resolveDefaultBuiltinTemplatesDirs(): string[] {
+  const dirs = new Set<string>();
+  try {
+    const resolved = resolveTemplatesRootDir();
+    if (existsSync(resolved) && statSync(resolved).isDirectory()) {
+      dirs.add(realpathSync(resolved));
+    }
+  } catch {
+    // Ignore if unavailable.
+  }
   try {
     const here = dirname(fileURLToPath(import.meta.url));
     const candidate = resolve(here, '../../../skills/re-ppt-master/templates');
     if (existsSync(candidate) && statSync(candidate).isDirectory()) {
-      return realpathSync(candidate);
+      dirs.add(realpathSync(candidate));
     }
   } catch {
     // Ignore if packaged without repository layout.
   }
-  return undefined;
+  return [...dirs];
 }
 
 /**
@@ -268,11 +278,12 @@ export class ResourceBroker implements ResourceWhitelistBridgePort {
     }
 
     if (options.includeBuiltinTemplates !== false) {
-      const builtin = options.builtinTemplatesDir
-        ? canonicalizePathAllowingMissingLeaf(options.builtinTemplatesDir)
-        : resolveDefaultBuiltinTemplatesDir();
-      if (builtin) {
-        roots.add(builtin);
+      if (options.builtinTemplatesDir) {
+        roots.add(canonicalizePathAllowingMissingLeaf(options.builtinTemplatesDir));
+      } else {
+        for (const builtin of resolveDefaultBuiltinTemplatesDirs()) {
+          roots.add(builtin);
+        }
       }
     }
 

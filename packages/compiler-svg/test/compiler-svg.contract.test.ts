@@ -7,7 +7,7 @@ import {
 describe('@re-ppt-master/compiler-svg unified SvgCompilerPort contracts', () => {
   it('supports Phase-1 PythonBridgeCompiler and Phase-2 NativeTsSvgCompiler behind SvgCompilerPort', async () => {
     const bridgeCompiler = new PythonBridgeCompiler({
-      upstreamRootDir: '/Users/razwu/Desktop/re-ppt-master/upstream/ppt-master',
+      upstreamRootDir: '/virtual/upstream/ppt-master',
       invoke: async (req) => ({
         ok: true,
         shapeTreeXml: `<p:sp><!-- compiled:${req.action} --></p:sp>`,

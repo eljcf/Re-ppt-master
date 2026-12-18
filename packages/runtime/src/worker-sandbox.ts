@@ -25,11 +25,15 @@ import {
 import {
   attachResourceBrokerToSabPort,
   createResourceSharedArrayBuffer,
+  SAB_CTRL_STATE,
+  SAB_HEADER_INT32_LENGTH,
+  SAB_STATE_IDLE,
 } from './sab-channel.js';
 import type { SandboxExecutionLimits } from './sandbox.js';
 import type {
   SerializedWorkerError,
   WorkerCompletionPayload,
+  WorkerPersistentBootData,
   WorkerStartPayload,
 } from './worker-entry.js';
 import {
@@ -53,6 +57,8 @@ export interface IsolatedWorkerExecuteParams {
   readonly dryRun?: boolean;
   readonly resourceBroker?: ResourceBroker;
   readonly limits?: SandboxExecutionLimits;
+  /** Reuse a warm idle `env: {}` Worker thread (each script still gets a fresh QuickJSRuntime + Context; default `true`). */
+  readonly reuseWorker?: boolean;
   /** Optional explicit override for main-thread watchdog timeout (defaults to `timeoutMs + 500`). */
   readonly watchdogTimeoutMs?: number;
   /** Optional list of URIs to read synchronously inside the Worker via SAB + `Atomics.wait`. */
@@ -84,6 +90,16 @@ const DEFAULT_INITIAL_PRESENTATION: PresentationInitState = {
     },
   ],
 };
+
+interface PooledIsolatedWorker {
+  readonly worker: Worker;
+  readonly sab: SharedArrayBuffer;
+  readonly isTsSource: boolean;
+  idleExitHandler?: () => void;
+}
+
+const MAX_IDLE_WORKERS = 2;
+const idleWorkerPool: PooledIsolatedWorker[] = [];
 
 function buildTsSourceWorkerEvalScript(tsEntryHref: string): string {
   return `
@@ -132,6 +148,87 @@ import(${JSON.stringify(tsEntryHref)}).catch((err) => {
   }
 });
 `;
+}
+
+function spawnIsolatedWorker(isTsSource: boolean): PooledIsolatedWorker {
+  const sab = createResourceSharedArrayBuffer();
+  const bootData: WorkerPersistentBootData = {
+    persistent: true,
+    resourceSab: sab,
+  };
+
+  const worker = isTsSource
+    ? new Worker(
+        buildTsSourceWorkerEvalScript(new URL('./worker-entry.ts', import.meta.url).href),
+        {
+          eval: true,
+          env: {},
+          execArgv: ['--no-warnings', '--conditions=@re-ppt-master/source'],
+          workerData: bootData,
+        },
+      )
+    : new Worker(new URL('./worker-entry.js', import.meta.url), {
+        env: {},
+        workerData: bootData,
+      });
+
+  return { worker, sab, isTsSource };
+}
+
+function acquireIsolatedWorker(isTsSource: boolean, reuseWorker: boolean): PooledIsolatedWorker {
+  if (reuseWorker) {
+    const idx = idleWorkerPool.findIndex((entry) => entry.isTsSource === isTsSource);
+    if (idx >= 0) {
+      const [pooled] = idleWorkerPool.splice(idx, 1);
+      if (pooled) {
+        if (pooled.idleExitHandler) {
+          pooled.worker.off('exit', pooled.idleExitHandler);
+          pooled.worker.off('error', pooled.idleExitHandler);
+          pooled.idleExitHandler = undefined;
+        }
+        pooled.worker.ref();
+        const ctrl = new Int32Array(pooled.sab, 0, SAB_HEADER_INT32_LENGTH);
+        Atomics.store(ctrl, SAB_CTRL_STATE, SAB_STATE_IDLE);
+        return pooled;
+      }
+    }
+  }
+  return spawnIsolatedWorker(isTsSource);
+}
+
+function releaseIsolatedWorker(entry: PooledIsolatedWorker): void {
+  if (idleWorkerPool.length >= MAX_IDLE_WORKERS) {
+    void entry.worker.terminate().catch(() => undefined);
+    return;
+  }
+  const onIdleCrash = (): void => {
+    const idx = idleWorkerPool.indexOf(entry);
+    if (idx >= 0) {
+      idleWorkerPool.splice(idx, 1);
+    }
+  };
+  entry.idleExitHandler = onIdleCrash;
+  entry.worker.once('exit', onIdleCrash);
+  entry.worker.once('error', onIdleCrash);
+  entry.worker.unref();
+  idleWorkerPool.push(entry);
+}
+
+/**
+ * Terminates all idle pooled isolated Worker threads cleanly.
+ * Note: idle Workers are automatically `unref()`'d so CLI processes exit immediately without calling this.
+ */
+export async function disposeIsolatedWorkerPool(): Promise<void> {
+  const drained = idleWorkerPool.splice(0, idleWorkerPool.length);
+  await Promise.all(
+    drained.map((entry) => {
+      if (entry.idleExitHandler) {
+        entry.worker.off('exit', entry.idleExitHandler);
+        entry.worker.off('error', entry.idleExitHandler);
+      }
+      return entry.worker.terminate().catch(() => undefined);
+    }),
+  );
 }
 
 function reconstructWorkerError(serialized: SerializedWorkerError, fallbackTimeoutMs: number): Error {
@@ -193,32 +290,45 @@ function reconstructWorkerError(serialized: SerializedWorkerError, fallbackTimeo
 
 /**
  * Executes a Slide Script inside an isolated `node:worker_threads` `Worker` spawned with
- * strictly empty `env: {}` (zero host credential leakage), bridging synchronous resource reads
- * across a `SharedArrayBuffer` + `Atomics.wait` channel backed by main-thread `ResourceBroker`,
- * and guarded by a hard `worker.terminate()` watchdog timer (`timeoutMs + 500`).
+ * strictly empty `env: {}` (zero host credential leakage), bridging synchronous resource reads,
+ * `TemplateRegistry` lookups, and `allocateId` calls across a `SharedArrayBuffer` + `Atomics.wait`
+ * channel backed by the main thread, and guarded by a hard `worker.terminate()` watchdog timer.
  */
 export async function executeInIsolatedWorker(
   params: IsolatedWorkerExecuteParams,
 ): Promise<IsolatedWorkerExecuteResult> {
   const timeoutMs = params.limits?.timeoutMs ?? DEFAULT_SANDBOX_TIMEOUT_MS;
   const hardWatchdogMs = params.watchdogTimeoutMs ?? timeoutMs + 500;
+  const shouldReuse = params.reuseWorker !== false && params.simulateHangMs === undefined;
 
   const mainWorkspace = params.replicaPort ? new Workspace(params.replicaPort) : undefined;
   const initialState = params.replicaPort
     ? params.replicaPort.getInitialState()
     : (params.initialState ?? DEFAULT_INITIAL_PRESENTATION);
 
-  const sab = createResourceSharedArrayBuffer();
-  const { port1, port2 } = new MessageChannel();
-  const detachBroker = attachResourceBrokerToSabPort(port1, sab, params.resourceBroker);
+  const selfFilePath = fileURLToPath(import.meta.url);
+  const isTsSource = selfFilePath.endsWith('.ts');
+  const pooled = acquireIsolatedWorker(isTsSource, shouldReuse);
+  const { worker, sab } = pooled;
 
-  const startPayload: WorkerStartPayload = {
+  const { port1, port2 } = new MessageChannel();
+  const detachBroker = attachResourceBrokerToSabPort(
+    port1,
+    sab,
+    params.resourceBroker,
+    params.replicaPort,
+  );
+
+  const jobPayload: WorkerStartPayload = {
     scriptCode: params.scriptCode,
     initialState,
     ...(params.limits !== undefined ? { limits: params.limits } : {}),
     enforceResourceBroker: params.resourceBroker !== undefined,
+    useHostAllocateId: params.replicaPort !== undefined,
+    enableTemplateBridge: Boolean(
+      params.replicaPort?.listTemplates || params.replicaPort?.inspectTemplate,
+    ),
     resourcePort: port2,
-    resourceSab: sab,
     ...(params.directResourceReads !== undefined
       ? { directResourceReads: params.directResourceReads }
       : {}),
@@ -228,33 +338,44 @@ export async function executeInIsolatedWorker(
       : {}),
   };
 
-  const selfFilePath = fileURLToPath(import.meta.url);
-  const isTsSource = selfFilePath.endsWith('.ts');
-
-  const worker = isTsSource
-    ? new Worker(
-        buildTsSourceWorkerEvalScript(new URL('./worker-entry.ts', import.meta.url).href),
-        {
-          eval: true,
-          env: {},
-          execArgv: ['--no-warnings', '--conditions=@re-ppt-master/source'],
-          workerData: startPayload,
-          transferList: [port2],
-        },
-      )
-    : new Worker(new URL('./worker-entry.js', import.meta.url), {
-        env: {},
-        workerData: startPayload,
-        transferList: [port2],
-      });
-
   let completion: WorkerCompletionPayload;
+  let workerHealthy = false;
   try {
     completion = await new Promise<WorkerCompletionPayload>((resolvePromise, rejectPromise) => {
       let settled = false;
+
+      const onMessage = (msg: WorkerCompletionPayload): void => {
+        finish(() => {
+          workerHealthy = true;
+          resolvePromise(msg);
+        });
+      };
+
+      const onError = (err: Error): void => {
+        finish(() => rejectPromise(err));
+      };
+
+      const onExit = (code: number): void => {
+        finish(() => {
+          rejectPromise(
+            new SandboxRuntimeError(
+              'WorkerExitError',
+              `Isolated sandbox Worker exited unexpectedly without result (exit code ${code}).`,
+            ),
+          );
+        });
+      };
+
+      const cleanupListeners = (): void => {
+        worker.off('message', onMessage);
+        worker.off('error', onError);
+        worker.off('exit', onExit);
+      };
+
       const watchdog = setTimeout(() => {
         if (settled) return;
         settled = true;
+        cleanupListeners();
         void worker.terminate().finally(() => {
           rejectPromise(
             new SandboxTimeoutError(
@@ -269,27 +390,15 @@ export async function executeInIsolatedWorker(
         if (settled) return;
         settled = true;
         clearTimeout(watchdog);
+        cleanupListeners();
         fn();
       };
 
-      worker.once('message', (msg: WorkerCompletionPayload) => {
-        finish(() => resolvePromise(msg));
-      });
+      worker.on('message', onMessage);
+      worker.on('error', onError);
+      worker.on('exit', onExit);
 
-      worker.once('error', (err) => {
-        finish(() => rejectPromise(err));
-      });
-
-      worker.once('exit', (code) => {
-        finish(() => {
-          rejectPromise(
-            new SandboxRuntimeError(
-              'WorkerExitError',
-              `Isolated sandbox Worker exited unexpectedly without result (exit code ${code}).`,
-            ),
-          );
-        });
-      });
+      worker.postMessage(jobPayload, [port2]);
     });
   } catch (err) {
     mainWorkspace?.lock(err);
@@ -297,7 +406,11 @@ export async function executeInIsolatedWorker(
   } finally {
     detachBroker();
     port1.close();
-    await worker.terminate().catch(() => undefined);
+    if (workerHealthy && shouldReuse) {
+      releaseIsolatedWorker(pooled);
+    } else {
+      await worker.terminate().catch(() => undefined);
+    }
   }
 
   if (!completion.ok) {

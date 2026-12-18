@@ -21,6 +21,8 @@ import {
   renderFormulaGroupSvg,
   renderNativeChartGroupSvg,
   renderStructuredSlideSvg,
+  resolvePythonExecutable,
+  resolveUpstreamRootDir,
   SUPPORTED_NATIVE_CHART_TYPES,
 } from '@re-ppt-master/compiler-svg';
 import { renderSlideTreePageToPngBytes } from '@re-ppt-master/runtime';
@@ -30,6 +32,25 @@ import { computeRgbSsim, decodePngToRgb } from '../visual-e2e/ssim.js';
 const ROOT_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const CLI_BIN_PATH = join(ROOT_DIR, 'packages/cli/dist/bin.js');
 const MCP_BIN_PATH = join(ROOT_DIR, 'packages/mcp-server/dist/bin.js');
+
+function hasPythonBridgeRuntime(): boolean {
+  const upstreamDir = resolveUpstreamRootDir();
+  if (!existsSync(join(upstreamDir, 'skills', 'ppt-master', 'scripts', 'svg_to_pptx.py'))) {
+    return false;
+  }
+  const pyBin = resolvePythonExecutable();
+  try {
+    execFileSync(pyBin, ['-B', '-c', 'import pptx, xlsxwriter'], {
+      stdio: 'ignore',
+      env: { ...process.env, PYTHONDONTWRITEBYTECODE: '1' },
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const HAS_PYTHON_BRIDGE = hasPythonBridgeRuntime();
 
 function collectNormalizedTexts(elements: readonly SlideTreeElementNode[]): string[] {
   const texts: string[] = [];
@@ -53,7 +74,7 @@ describe('Phase 4 Exit Gate: Dual-Engine Differential Gate (SSIM >= 0.99) & Zero
     expect(SUPPORTED_NATIVE_CHART_TYPES.length).toBeGreaterThanOrEqual(22);
   });
 
-  it(
+  it.skipIf(!HAS_PYTHON_BRIDGE)(
     'passes Differential Gate between PythonBridgeCompiler and NativeTsSvgCompiler (OPC 100%, editable objects 100%, SSIM >= 0.99, > 5x speedup)',
     async () => {
       const catalog = new FileSystemTemplateCatalog();

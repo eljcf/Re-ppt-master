@@ -1,7 +1,8 @@
-import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { OpcPackage, verifyPptxBytesIntegrity } from '@re-ppt-master/adapter-ooxml';
 import {
   type HostMutationPort,
   type PresentationInitState,
@@ -10,11 +11,14 @@ import {
 } from '@re-ppt-master/script-api';
 import {
   createQuickJsSandboxExecutor,
+  disposeIsolatedWorkerPool,
   executeInIsolatedWorker,
   executeSlideScript,
   MAX_SANDBOX_CONSOLE_CHARS,
+  resolveSandboxIsolationMode,
   ResourceAccessError,
   ResourceBroker,
+  runDeckScriptSession,
   SandboxMemoryLimitError,
   SandboxTimeoutError,
   WorkspaceLockedError,
@@ -519,5 +523,148 @@ describe('Layer 4 QuickJS-ng WASM sandbox, ResourceBroker, and SAB Worker isolat
     ).rejects.toThrow(SandboxTimeoutError);
 
     expect(Date.now() - t0).toBeLessThan(1_000);
+  });
+
+  it('wires production runDeckScriptSession to env:{} Worker isolation by default with full TemplateRegistry, DeckBuilder, ResourceBroker, and configurable isolation toggle', async () => {
+    const workDir = mkdtempSync(join(tmpdir(), 're-ppt-prod-worker-'));
+    tempDirs.push(workDir);
+
+    const prevIso = process.env['REPPT_SANDBOX_ISOLATION'];
+    const prevSecret = process.env['RE_PPT_PROD_HOST_SECRET'];
+    process.env['RE_PPT_PROD_HOST_SECRET'] = 'prod-host-secret-never-exposed';
+    delete process.env['REPPT_SANDBOX_ISOLATION'];
+
+    try {
+      // 1. Default isolation resolves to 'worker', configurable via explicit param or env var
+      expect(resolveSandboxIsolationMode()).toBe('worker');
+      expect(resolveSandboxIsolationMode('in-process')).toBe('in-process');
+      process.env['REPPT_SANDBOX_ISOLATION'] = 'in-process';
+      expect(resolveSandboxIsolationMode()).toBe('in-process');
+      expect(resolveSandboxIsolationMode('worker')).toBe('worker');
+      process.env['REPPT_SANDBOX_ISOLATION'] = 'worker';
+      expect(resolveSandboxIsolationMode()).toBe('worker');
+      delete process.env['REPPT_SANDBOX_ISOLATION'];
+
+      // Write a real whitelisted PNG asset
+      const heroPath = join(workDir, 'hero.png');
+      writeFileSync(heroPath, createTestPngBytes(640, 360));
+
+      const outPptx = join(workDir, 'worker_prod_deck.pptx');
+      const buildRes = await runDeckScriptSession({
+        targetPath: outPptx,
+        outputPath: outPptx,
+        mode: 'build',
+        scriptCode: `
+          const brands = TemplateRegistry.list("brand");
+          const detail = TemplateRegistry.inspectTemplate("brand", "anthropic");
+          console.log("brands=" + brands.length + ",primary=" + (detail.palette && detail.palette.primary));
+          console.log("typeof process=" + typeof process);
+
+          const session = DeckBuilder.fromActive({ brand: "anthropic", layout: "presentation_core" });
+          const s1 = session.addStructuredSlide("cover", {
+            title: "Production Worker Isolation Deck",
+            subtitle: "TemplateRegistry + DeckBuilder + ResourceBroker over SAB"
+          });
+          const s2 = session.addStructuredSlide("chart_insight", {
+            title: "Isolated Native Chart & Formula"
+          });
+          session.insertNativeChart(s2, {
+            chartType: "COLUMN_CLUSTERED",
+            title: "Worker Throughput",
+            categories: ["Q1", "Q2", "Q3", "Q4"],
+            series: [{ name: "Isolated", values: [100, 180, 260, 390], colorHex: "#D97757" }],
+            showDataLabels: true
+          }, { left: 60, top: 150, width: 500, height: 300 });
+          session.insertFormula(s2, "\\\\frac{1}{1 + e^{-x}}", { left: 600, top: 210, width: 280, height: 90 });
+
+          // Track-A image insertion backed by SAB ResourceBroker inside Worker
+          const s3 = SlidesApp.getActivePresentation().appendSlide();
+          s3.insertTextBox("Hero Slide", 48, 36, 400, 48);
+          s3.insertImage("hero.png", 48, 110, 480, 270);
+        `,
+      });
+
+      expect(buildRes.committed).toBe(true);
+      expect(buildRes.readbackVerified).toBe(true);
+      expect(buildRes.slideCount).toBe(3);
+      expect(buildRes.logs[0]).toMatch(/^brands=21,primary=#/);
+      expect(buildRes.logs[1]).toBe('typeof process=undefined');
+      expect(existsSync(outPptx)).toBe(true);
+
+      const bytes = new Uint8Array(readFileSync(outPptx));
+      const integrity = verifyPptxBytesIntegrity(bytes);
+      expect(integrity.valid).toBe(true);
+      expect(integrity.slideCount).toBe(3);
+
+      const pkg = OpcPackage.fromPptxBytes(bytes);
+      expect(pkg.listPartUris().some((u) => u.startsWith('ppt/charts/'))).toBe(true);
+      expect(pkg.listPartUris().some((u) => u.endsWith('.xlsx'))).toBe(true);
+      expect(pkg.listPartUris().some((u) => u.startsWith('ppt/media/'))).toBe(true);
+
+      // 2. ResourceBroker blocks traversal & SSRF in production Worker mode without touching file
+      const bytesBefore = readFileSync(outPptx);
+      await expect(
+        runDeckScriptSession({
+          targetPath: outPptx,
+          mode: 'edit',
+          scriptCode: `
+            SlidesApp.getActivePresentation().getSlides()[0].insertImage("../../etc/passwd", 40, 40, 200, 120);
+          `,
+        }),
+      ).rejects.toThrow(ResourceAccessError);
+      expect(Buffer.compare(bytesBefore, readFileSync(outPptx))).toBe(0);
+
+      // 3. Infinite loop in production Worker mode times out cleanly without touching file
+      await expect(
+        runDeckScriptSession({
+          targetPath: outPptx,
+          mode: 'edit',
+          limits: { timeoutMs: 120 },
+          scriptCode: `
+            SlidesApp.getActivePresentation().replaceAllText("Worker", "Corrupted");
+            while (true) {}
+          `,
+        }),
+      ).rejects.toThrow(SandboxTimeoutError);
+      expect(Buffer.compare(bytesBefore, readFileSync(outPptx))).toBe(0);
+
+      // 4. Warm Worker pool keeps repeat edit overhead tiny & supports explicit in-process mode parity
+      const editOutWorker = join(workDir, 'edited_worker.pptx');
+      const tWarm0 = performance.now();
+      const workerEdit = await runDeckScriptSession({
+        targetPath: outPptx,
+        outputPath: editOutWorker,
+        mode: 'edit',
+        isolation: 'worker',
+        scriptCode: 'SlidesApp.getActivePresentation().replaceAllText("Hero Slide", "Hero Slide V2");',
+      });
+      const warmWorkerMs = performance.now() - tWarm0;
+      expect(workerEdit.committed).toBe(true);
+      expect(warmWorkerMs).toBeLessThan(1500);
+
+      const editOutInProc = join(workDir, 'edited_inproc.pptx');
+      const inProcEdit = await runDeckScriptSession({
+        targetPath: outPptx,
+        outputPath: editOutInProc,
+        mode: 'edit',
+        isolation: 'in-process',
+        scriptCode: 'SlidesApp.getActivePresentation().replaceAllText("Hero Slide", "Hero Slide V2");',
+      });
+      expect(inProcEdit.committed).toBe(true);
+      expect(verifyPptxBytesIntegrity(new Uint8Array(readFileSync(editOutWorker))).valid).toBe(true);
+      expect(verifyPptxBytesIntegrity(new Uint8Array(readFileSync(editOutInProc))).valid).toBe(true);
+    } finally {
+      if (prevIso === undefined) {
+        delete process.env['REPPT_SANDBOX_ISOLATION'];
+      } else {
+        process.env['REPPT_SANDBOX_ISOLATION'] = prevIso;
+      }
+      if (prevSecret === undefined) {
+        delete process.env['RE_PPT_PROD_HOST_SECRET'];
+      } else {
+        process.env['RE_PPT_PROD_HOST_SECRET'] = prevSecret;
+      }
+      await disposeIsolatedWorkerPool();
+    }
   });
 });

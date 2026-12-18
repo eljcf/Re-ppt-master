@@ -1,4 +1,11 @@
 import type { MessagePort } from 'node:worker_threads';
+import {
+  type HostMutationPort,
+  ScriptValidationError,
+  type TemplateAssetKind,
+  type TemplateContractDetail,
+  type TemplateSummary,
+} from '@re-ppt-master/script-api';
 import { SandboxTimeoutError } from './quickjs-sandbox.js';
 import {
   ResourceAccessError,
@@ -36,11 +43,32 @@ export type SabResourceRequestMessage =
       readonly reqSeq: number;
       readonly uri: string;
       readonly offset: number;
+    }
+  | {
+      readonly op: 'ALLOCATE_ID';
+      readonly reqSeq: number;
+      readonly prefix: 's' | 'e' | 'f';
+    }
+  | {
+      readonly op: 'LIST_TEMPLATES';
+      readonly reqSeq: number;
+      readonly kind?: TemplateAssetKind;
+    }
+  | {
+      readonly op: 'INSPECT_TEMPLATE';
+      readonly reqSeq: number;
+      readonly kind: TemplateAssetKind;
+      readonly id: string;
     };
 
+export type SabHostControlBridge = Partial<
+  Pick<HostMutationPort, 'allocateId' | 'listTemplates' | 'inspectTemplate'>
+>;
+
 interface SerializedSabError {
-  readonly code: ResourceErrorCode;
-  readonly uri: string;
+  readonly name?: string;
+  readonly code?: ResourceErrorCode;
+  readonly uri?: string;
   readonly message: string;
 }
 
@@ -54,14 +82,15 @@ export function createResourceSharedArrayBuffer(
 }
 
 /**
- * Attaches the main-thread `ResourceBroker` responder onto a `MessagePort` + `SharedArrayBuffer`.
- * Validates whitelist paths / data URIs, writes bytes + PNG/JPEG dimensions into `sab`, and wakes
- * the blocked Worker thread via `Atomics.notify`.
+ * Attaches the main-thread `ResourceBroker` and optional host control bridge (`allocateId`,
+ * `listTemplates`, `inspectTemplate`) onto a `MessagePort` + `SharedArrayBuffer`.
+ * Writes response bytes into `sab` and wakes the blocked Worker thread via `Atomics.notify`.
  */
 export function attachResourceBrokerToSabPort(
   port: MessagePort,
   sab: SharedArrayBuffer,
   broker?: ResourceBroker,
+  hostBridge?: SabHostControlBridge,
 ): () => void {
   const ctrl = new Int32Array(sab, 0, SAB_HEADER_INT32_LENGTH);
   const data = new Uint8Array(sab, SAB_HEADER_BYTE_LENGTH);
@@ -72,8 +101,89 @@ export function attachResourceBrokerToSabPort(
     metadata: ResourceMetadata;
   } | null = null;
 
+  const writeJsonOk = (reqSeq: number, payload: unknown): void => {
+    const encoded = textEncoder.encode(JSON.stringify(payload));
+    if (encoded.byteLength > data.byteLength) {
+      throw new Error(
+        `SharedArrayBuffer frame (${data.byteLength} bytes) exceeded by host bridge payload (${encoded.byteLength} bytes).`,
+      );
+    }
+    data.set(encoded, 0);
+    Atomics.store(ctrl, SAB_CTRL_MIME_LEN, 0);
+    Atomics.store(ctrl, SAB_CTRL_TOTAL_LEN, encoded.byteLength);
+    Atomics.store(ctrl, SAB_CTRL_CHUNK_LEN, encoded.byteLength);
+    Atomics.store(ctrl, SAB_CTRL_WIDTH_PX, 0);
+    Atomics.store(ctrl, SAB_CTRL_HEIGHT_PX, 0);
+    Atomics.store(ctrl, SAB_CTRL_REQ_SEQ, reqSeq);
+    Atomics.store(ctrl, SAB_CTRL_STATE, SAB_STATE_OK);
+    Atomics.notify(ctrl, SAB_CTRL_STATE, 1);
+  };
+
+  const writeError = (reqSeq: number, uri: string, err: unknown): void => {
+    const payload: SerializedSabError =
+      err instanceof ResourceAccessError
+        ? { name: err.name, code: err.code, uri: err.uri, message: err.message }
+        : {
+            name: err instanceof Error ? err.name : 'Error',
+            code: 'RESOURCE_ACCESS_DENIED',
+            uri,
+            message: err instanceof Error ? err.message : String(err),
+          };
+    const encoded = textEncoder.encode(JSON.stringify(payload));
+    const len = Math.min(encoded.byteLength, data.byteLength);
+    data.set(encoded.subarray(0, len), 0);
+    Atomics.store(ctrl, SAB_CTRL_TOTAL_LEN, len);
+    Atomics.store(ctrl, SAB_CTRL_REQ_SEQ, reqSeq);
+    Atomics.store(ctrl, SAB_CTRL_STATE, SAB_STATE_ERROR);
+    Atomics.notify(ctrl, SAB_CTRL_STATE, 1);
+  };
+
   const onMessage = (msg: SabResourceRequestMessage): void => {
-    if (!msg || (msg.op !== 'INSPECT_RESOURCE' && msg.op !== 'READ_RESOURCE')) {
+    if (!msg || typeof msg !== 'object') {
+      return;
+    }
+
+    if (msg.op === 'ALLOCATE_ID') {
+      try {
+        if (!hostBridge?.allocateId) {
+          throw new Error('Host allocateId bridge is not attached.');
+        }
+        const id = hostBridge.allocateId(msg.prefix);
+        writeJsonOk(msg.reqSeq, { id });
+      } catch (err) {
+        writeError(msg.reqSeq, msg.prefix, err);
+      }
+      return;
+    }
+
+    if (msg.op === 'LIST_TEMPLATES') {
+      try {
+        if (!hostBridge?.listTemplates) {
+          writeJsonOk(msg.reqSeq, []);
+          return;
+        }
+        const summaries = hostBridge.listTemplates(msg.kind);
+        writeJsonOk(msg.reqSeq, summaries);
+      } catch (err) {
+        writeError(msg.reqSeq, msg.kind ?? 'all', err);
+      }
+      return;
+    }
+
+    if (msg.op === 'INSPECT_TEMPLATE') {
+      try {
+        if (!hostBridge?.inspectTemplate) {
+          throw new ScriptValidationError('TemplateRegistry inspectTemplate is not available.');
+        }
+        const detail = hostBridge.inspectTemplate(msg.kind, msg.id);
+        writeJsonOk(msg.reqSeq, detail);
+      } catch (err) {
+        writeError(msg.reqSeq, `${msg.kind}:${msg.id}`, err);
+      }
+      return;
+    }
+
+    if (msg.op !== 'INSPECT_RESOURCE' && msg.op !== 'READ_RESOURCE') {
       return;
     }
 
@@ -125,21 +235,7 @@ export function attachResourceBrokerToSabPort(
       Atomics.store(ctrl, SAB_CTRL_STATE, SAB_STATE_OK);
       Atomics.notify(ctrl, SAB_CTRL_STATE, 1);
     } catch (err) {
-      const payload: SerializedSabError =
-        err instanceof ResourceAccessError
-          ? { code: err.code, uri: err.uri, message: err.message }
-          : {
-              code: 'RESOURCE_ACCESS_DENIED',
-              uri: msg.uri,
-              message: err instanceof Error ? err.message : String(err),
-            };
-      const encoded = textEncoder.encode(JSON.stringify(payload));
-      const len = Math.min(encoded.byteLength, data.byteLength);
-      data.set(encoded.subarray(0, len), 0);
-      Atomics.store(ctrl, SAB_CTRL_TOTAL_LEN, len);
-      Atomics.store(ctrl, SAB_CTRL_REQ_SEQ, msg.reqSeq);
-      Atomics.store(ctrl, SAB_CTRL_STATE, SAB_STATE_ERROR);
-      Atomics.notify(ctrl, SAB_CTRL_STATE, 1);
+      writeError(msg.reqSeq, msg.uri, err);
     }
   };
 
@@ -150,9 +246,9 @@ export function attachResourceBrokerToSabPort(
 }
 
 /**
- * Worker-side synchronous resource bridge client backed by `SharedArrayBuffer` + `Atomics.wait`.
- * Allows synchronous GAS-style `SlidesApp` calls (`insertImage`, `image.replace`) inside an
- * `env: {}` Worker without giving the Worker direct host filesystem configuration or async Promises.
+ * Worker-side synchronous host bridge client backed by `SharedArrayBuffer` + `Atomics.wait`.
+ * Allows synchronous GAS-style `SlidesApp`, `DeckBuilder`, and `TemplateRegistry` calls inside
+ * an `env: {}` Worker without giving the Worker host env vars, direct filesystem config, or async Promises.
  */
 export class SharedBufferResourceClient implements ResourceWhitelistBridgePort {
   private readonly port: MessagePort;
@@ -166,6 +262,41 @@ export class SharedBufferResourceClient implements ResourceWhitelistBridgePort {
     this.ctrl = new Int32Array(sab, 0, SAB_HEADER_INT32_LENGTH);
     this.data = new Uint8Array(sab, SAB_HEADER_BYTE_LENGTH);
     this.timeoutMs = timeoutMs;
+  }
+
+  public allocateIdSync(prefix: 's' | 'e' | 'f'): string {
+    const res = this.callJsonControlSync<{ id: string }>(
+      {
+        op: 'ALLOCATE_ID',
+        reqSeq: ++this.seq,
+        prefix,
+      },
+      `allocateId(${prefix})`,
+    );
+    return res.id;
+  }
+
+  public listTemplatesSync(kind?: TemplateAssetKind): TemplateSummary[] {
+    return this.callJsonControlSync<TemplateSummary[]>(
+      {
+        op: 'LIST_TEMPLATES',
+        reqSeq: ++this.seq,
+        ...(kind !== undefined ? { kind } : {}),
+      },
+      `listTemplates(${kind ?? 'all'})`,
+    );
+  }
+
+  public inspectTemplateSync(kind: TemplateAssetKind, id: string): TemplateContractDetail {
+    return this.callJsonControlSync<TemplateContractDetail>(
+      {
+        op: 'INSPECT_TEMPLATE',
+        reqSeq: ++this.seq,
+        kind,
+        id,
+      },
+      `inspectTemplate(${kind}, ${id})`,
+    );
   }
 
   public isAllowedUri(uri: string): boolean {
@@ -186,7 +317,7 @@ export class SharedBufferResourceClient implements ResourceWhitelistBridgePort {
       uri,
     };
     this.port.postMessage(req);
-    this.waitForHostNotification(uri);
+    this.waitForHostNotification(uri, true);
 
     try {
       const mimeLen = Atomics.load(this.ctrl, SAB_CTRL_MIME_LEN);
@@ -229,7 +360,7 @@ export class SharedBufferResourceClient implements ResourceWhitelistBridgePort {
         offset,
       };
       this.port.postMessage(req);
-      this.waitForHostNotification(uri);
+      this.waitForHostNotification(uri, true);
 
       try {
         const mimeLen = Atomics.load(this.ctrl, SAB_CTRL_MIME_LEN);
@@ -268,7 +399,21 @@ export class SharedBufferResourceClient implements ResourceWhitelistBridgePort {
     };
   }
 
-  private waitForHostNotification(uri: string): void {
+  private callJsonControlSync<T>(req: SabResourceRequestMessage, label: string): T {
+    Atomics.store(this.ctrl, SAB_CTRL_STATE, SAB_STATE_PENDING);
+    this.port.postMessage(req);
+    this.waitForHostNotification(label, false);
+
+    try {
+      const totalLen = Atomics.load(this.ctrl, SAB_CTRL_TOTAL_LEN);
+      const rawJson = textDecoder.decode(this.data.slice(0, totalLen));
+      return JSON.parse(rawJson) as T;
+    } finally {
+      Atomics.store(this.ctrl, SAB_CTRL_STATE, SAB_STATE_IDLE);
+    }
+  }
+
+  private waitForHostNotification(label: string, isResourceOp: boolean): void {
     const deadline = Date.now() + this.timeoutMs;
     while (Atomics.load(this.ctrl, SAB_CTRL_STATE) === SAB_STATE_PENDING) {
       const remaining = deadline - Date.now();
@@ -276,7 +421,7 @@ export class SharedBufferResourceClient implements ResourceWhitelistBridgePort {
         Atomics.store(this.ctrl, SAB_CTRL_STATE, SAB_STATE_IDLE);
         throw new SandboxTimeoutError(
           this.timeoutMs,
-          `Worker timed out after ${this.timeoutMs}ms waiting for main-thread ResourceBroker on "${uri}".`,
+          `Worker timed out after ${this.timeoutMs}ms waiting for main-thread host bridge on "${label}".`,
         );
       }
       Atomics.wait(this.ctrl, SAB_CTRL_STATE, SAB_STATE_PENDING, remaining);
@@ -293,11 +438,17 @@ export class SharedBufferResourceClient implements ResourceWhitelistBridgePort {
       } catch {
         // Fallback below
       }
-      throw new ResourceAccessError(
-        parsed?.code ?? 'RESOURCE_ACCESS_DENIED',
-        parsed?.uri ?? uri,
-        parsed?.message ?? (rawJson || `Access denied for resource "${uri}"`),
-      );
+      if (isResourceOp || parsed?.name === 'ResourceAccessError') {
+        throw new ResourceAccessError(
+          parsed?.code ?? 'RESOURCE_ACCESS_DENIED',
+          parsed?.uri ?? label,
+          parsed?.message ?? (rawJson || `Access denied for resource "${label}"`),
+        );
+      }
+      if (parsed?.name === 'ScriptValidationError') {
+        throw new ScriptValidationError(parsed.message);
+      }
+      throw new Error(parsed?.message ?? (rawJson || `Host bridge error on "${label}"`));
     }
   }
 }

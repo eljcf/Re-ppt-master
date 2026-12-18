@@ -2,8 +2,6 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const FALLBACK_MAIN_REPO_DIR = '/Users/razwu/Desktop/re-ppt-master';
-
 function collectAncestorDirs(startDir: string): string[] {
   const dirs: string[] = [];
   let current = resolve(startDir);
@@ -59,12 +57,21 @@ function resolveMainRepoFromGitWorktree(dir: string): string | undefined {
 }
 
 /**
+ * Returns the package-bundled templates directory (`packages/compiler-svg/assets/templates`)
+ * resolved strictly relative to this module (works identically from `src/` or published `dist/`).
+ */
+export function resolveBundledTemplatesDir(): string {
+  const moduleDir = dirname(fileURLToPath(import.meta.url));
+  return resolve(moduleDir, '../assets/templates');
+}
+
+/**
  * Collects candidate repository root directories in deterministic priority order:
  * 1. Explicit startDir & its ancestors
- * 2. Module location (`packages/compiler-svg/src` or `dist`) & its ancestors
- * 3. `process.cwd()` & its ancestors
+ * 2. `process.cwd()` & its ancestors
+ * 3. Module location (`packages/compiler-svg/src` or `dist`) & its ancestors
  * 4. Any main git repository referenced by `.git` worktree pointer files
- * 5. `process.env.REPPT_MAIN_REPO_DIR` and `/Users/razwu/Desktop/re-ppt-master`
+ * 5. Optional `process.env.REPPT_MAIN_REPO_DIR`
  */
 export function collectCandidateRepoRoots(startDir?: string): string[] {
   const seen = new Set<string>();
@@ -94,8 +101,7 @@ export function collectCandidateRepoRoots(startDir?: string): string[] {
     }
   }
 
-  addDir(process.env.REPPT_MAIN_REPO_DIR);
-  addDir(FALLBACK_MAIN_REPO_DIR);
+  addDir(process.env.REPPT_MAIN_REPO_DIR?.trim());
 
   return [...seen];
 }
@@ -131,7 +137,7 @@ export function resolveUpstreamRootDir(explicitDir?: string, startDir?: string):
     return resolve(explicitDir.trim());
   }
   const envUpstream = process.env.REPPT_UPSTREAM_DIR?.trim();
-  if (envUpstream && existsSync(envUpstream)) {
+  if (envUpstream) {
     return resolve(envUpstream);
   }
 
@@ -142,7 +148,7 @@ export function resolveUpstreamRootDir(explicitDir?: string, startDir?: string):
     }
   }
 
-  return join(FALLBACK_MAIN_REPO_DIR, 'upstream', 'ppt-master');
+  return resolve(startDir ?? process.cwd(), 'upstream', 'ppt-master');
 }
 
 export function resolveTemplatesRootDir(explicitDir?: string, startDir?: string): string {
@@ -154,9 +160,16 @@ export function resolveTemplatesRootDir(explicitDir?: string, startDir?: string)
     return resolve(envTemplates);
   }
 
+  // 1. Prefer package-bundled templates inside `@re-ppt-master/compiler-svg/assets/templates`
+  //    so standalone `npx` / npm installations work with zero repository dependency.
+  const bundledTemplates = resolveBundledTemplatesDir();
+  if (existsSync(join(bundledTemplates, 'brands', 'brands_index.json'))) {
+    return bundledTemplates;
+  }
+
   const roots = collectCandidateRepoRoots(startDir);
 
-  // 1. Prefer `<repoRoot>/skills/re-ppt-master/templates` when populated with `brands_index.json`
+  // 2. Fall back to monorepo `<repoRoot>/skills/re-ppt-master/templates` during source dev
   for (const root of roots) {
     const localSkillTemplates = join(root, 'skills', 're-ppt-master', 'templates');
     if (existsSync(join(localSkillTemplates, 'brands', 'brands_index.json'))) {
@@ -164,7 +177,7 @@ export function resolveTemplatesRootDir(explicitDir?: string, startDir?: string)
     }
   }
 
-  // 2. Fallback seamlessly to upstream `skills/ppt-master/templates`
+  // 3. Fall back seamlessly to upstream `skills/ppt-master/templates` when present
   const upstreamRoot = resolveUpstreamRootDir(undefined, startDir);
   const upstreamTemplates = join(upstreamRoot, 'skills', 'ppt-master', 'templates');
   if (existsSync(upstreamTemplates)) {
@@ -178,5 +191,5 @@ export function resolveTemplatesRootDir(explicitDir?: string, startDir?: string)
     }
   }
 
-  return join(FALLBACK_MAIN_REPO_DIR, 'upstream', 'ppt-master', 'skills', 'ppt-master', 'templates');
+  return bundledTemplates;
 }

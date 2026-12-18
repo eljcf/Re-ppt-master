@@ -555,7 +555,12 @@ export async function runFallbackOperation(
     const targetName =
       req.showSchema && opLower !== 'get_schema' && opLower !== 'schema'
         ? opLower
-        : String(req.params?.['targetOperation'] ?? req.params?.['operation'] ?? '');
+        : String(
+            req.params?.['targetOperation'] ??
+              req.params?.['operation'] ??
+              req.params?.['op'] ??
+              '',
+          );
     const schema = resolveFallbackOperationSchema(targetName);
     if (!schema) {
       throw new Error(

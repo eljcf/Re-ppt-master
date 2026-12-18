@@ -1,5 +1,6 @@
 export {
   collectCandidateRepoRoots,
+  resolveBundledTemplatesDir,
   resolvePythonExecutable,
   resolveTemplatesRootDir,
   resolveUpstreamRootDir,

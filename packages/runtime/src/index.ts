@@ -49,6 +49,7 @@ export {
 export {
   attachResourceBrokerToSabPort,
   createResourceSharedArrayBuffer,
+  disposeIsolatedWorkerPool,
   executeInIsolatedWorker,
   type IsolatedWorkerExecuteParams,
   type IsolatedWorkerExecuteResult,
@@ -61,7 +62,9 @@ export {
   type DeckSnapshotState,
   type DeckTemplateCatalogPort,
   inspectDeckSlideTree,
+  resolveSandboxIsolationMode,
   runDeckScriptSession,
+  type SandboxIsolationMode,
 } from './host.js';
 
 export {

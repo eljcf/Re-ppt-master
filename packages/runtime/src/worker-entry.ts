@@ -16,13 +16,20 @@ import { SharedBufferResourceClient } from './sab-channel.js';
 import type { SandboxExecutionLimits } from './sandbox.js';
 import { Workspace } from './workspace.js';
 
+export interface WorkerPersistentBootData {
+  readonly persistent: true;
+  readonly resourceSab: SharedArrayBuffer;
+}
+
 export interface WorkerStartPayload {
   readonly scriptCode: string;
   readonly initialState: PresentationInitState;
   readonly limits?: SandboxExecutionLimits;
   readonly enforceResourceBroker: boolean;
+  readonly useHostAllocateId?: boolean;
+  readonly enableTemplateBridge?: boolean;
   readonly resourcePort: MessagePort;
-  readonly resourceSab: SharedArrayBuffer;
+  readonly resourceSab?: SharedArrayBuffer;
   readonly directResourceReads?: readonly string[];
   readonly simulateHangMs?: number;
   readonly failOnMutationNumber?: number;
@@ -99,19 +106,22 @@ function serializeError(err: unknown): SerializedWorkerError {
   };
 }
 
-async function runWorkerMain(): Promise<void> {
-  const payload = workerData as WorkerStartPayload;
+async function executeWorkerJob(
+  payload: WorkerStartPayload,
+  defaultSab?: SharedArrayBuffer,
+): Promise<WorkerCompletionPayload> {
   const workerEnvKeys = Object.keys(process.env);
   const startMs = Date.now();
   const inspectedResources: Record<string, ResourceMetadata> = {};
   let logs: readonly string[] = [];
 
+  const sab = payload.resourceSab ?? defaultSab;
+  if (!sab) {
+    throw new Error('Isolated Worker job missing SharedArrayBuffer channel.');
+  }
+
   const timeoutMs = payload.limits?.timeoutMs ?? DEFAULT_SANDBOX_TIMEOUT_MS;
-  const sabClient = new SharedBufferResourceClient(
-    payload.resourcePort,
-    payload.resourceSab,
-    timeoutMs,
-  );
+  const sabClient = new SharedBufferResourceClient(payload.resourcePort, sab, timeoutMs);
 
   let seq = 1;
   let commitAttempts = 0;
@@ -119,7 +129,8 @@ async function runWorkerMain(): Promise<void> {
 
   const localReplica: HostMutationPort = {
     getInitialState: () => payload.initialState,
-    allocateId: (prefix) => `${prefix}_w_${seq++}`,
+    allocateId: (prefix) =>
+      payload.useHostAllocateId ? sabClient.allocateIdSync(prefix) : `${prefix}_w_${seq++}`,
     commitMutation: (mutation) => {
       commitAttempts += 1;
       if (
@@ -130,6 +141,12 @@ async function runWorkerMain(): Promise<void> {
       }
       localApplied.push(mutation);
     },
+    ...(payload.enableTemplateBridge
+      ? {
+          listTemplates: (kind) => sabClient.listTemplatesSync(kind),
+          inspectTemplate: (kind, id) => sabClient.inspectTemplateSync(kind, id),
+        }
+      : {}),
   };
 
   const workspace = new Workspace(localReplica);
@@ -179,7 +196,7 @@ async function runWorkerMain(): Promise<void> {
     // Throws WorkspaceLockedError even if guest JS caught and swallowed a mid-write exception!
     const mutations = workspace.exportMutations();
 
-    const response: WorkerCompletionPayload = {
+    return {
       ok: true,
       mutations,
       logs,
@@ -187,10 +204,9 @@ async function runWorkerMain(): Promise<void> {
       workerEnvKeys,
       inspectedResources,
     };
-    parentPort?.postMessage(response);
   } catch (err) {
     workspace.lock(err);
-    const response: WorkerCompletionPayload = {
+    return {
       ok: false,
       error: serializeError(err),
       locked: workspace.isLocked(),
@@ -200,10 +216,46 @@ async function runWorkerMain(): Promise<void> {
       workerEnvKeys,
       inspectedResources,
     };
-    parentPort?.postMessage(response);
   } finally {
     payload.resourcePort.close();
   }
+}
+
+function isPersistentBootData(raw: unknown): raw is WorkerPersistentBootData {
+  return Boolean(
+    raw && typeof raw === 'object' && (raw as { persistent?: unknown }).persistent === true,
+  );
+}
+
+async function runWorkerMain(): Promise<void> {
+  if (isPersistentBootData(workerData)) {
+    const sharedSab = workerData.resourceSab;
+    // Pre-warm QuickJS-ng WASM singleton once inside this env:{} Worker thread.
+    await createQuickJsSandboxExecutor();
+    parentPort?.on('message', (job: WorkerStartPayload) => {
+      void executeWorkerJob(job, sharedSab)
+        .then((response) => {
+          parentPort?.postMessage(response);
+        })
+        .catch((err) => {
+          parentPort?.postMessage({
+            ok: false,
+            error: serializeError(err),
+            locked: true,
+            lockReason: err instanceof Error ? err.message : String(err),
+            logs: [],
+            durationMs: 0,
+            workerEnvKeys: Object.keys(process.env),
+            inspectedResources: {},
+          } satisfies WorkerCompletionPayload);
+        });
+    });
+    return;
+  }
+
+  const payload = workerData as WorkerStartPayload;
+  const response = await executeWorkerJob(payload);
+  parentPort?.postMessage(response);
 }
 
 void runWorkerMain();
