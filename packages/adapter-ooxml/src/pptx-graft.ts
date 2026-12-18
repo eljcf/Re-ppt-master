@@ -1,4 +1,5 @@
 import type { Document, Element, Node } from '@xmldom/xmldom';
+import { ensureNotesMasterPart } from './blank-pptx.js';
 import type { OoxmlDomMutator } from './dom-mutator.js';
 import {
   basenamePosix,
@@ -407,16 +408,15 @@ function graftNotesSlideForSlide(
       notesRIdMap.set(nRel.rId, newRId);
       if (newRId !== nRel.rId) anyNotesRIdChanged = true;
     } else if (nRel.typeUri === REL_TYPE_NOTES_MASTER) {
-      if (dstPkg.hasPart('ppt/notesMasters/notesMaster1.xml')) {
-        const newRId = dstPkg.rels.addRelationship(
-          dstNotesUri,
-          REL_TYPE_NOTES_MASTER,
-          'ppt/notesMasters/notesMaster1.xml',
-          { preferredId: nRel.rId },
-        );
-        notesRIdMap.set(nRel.rId, newRId);
-        if (newRId !== nRel.rId) anyNotesRIdChanged = true;
-      }
+      const dstNotesMasterUri = ensureNotesMasterPart(dstPkg);
+      const newRId = dstPkg.rels.addRelationship(
+        dstNotesUri,
+        REL_TYPE_NOTES_MASTER,
+        dstNotesMasterUri,
+        { preferredId: nRel.rId },
+      );
+      notesRIdMap.set(nRel.rId, newRId);
+      if (newRId !== nRel.rId) anyNotesRIdChanged = true;
     } else if (nRel.targetMode === 'External') {
       const newRId = dstPkg.rels.addRelationship(dstNotesUri, nRel.typeUri, nRel.target, {
         targetMode: 'External',
@@ -440,7 +440,11 @@ function graftNotesSlideForSlide(
     }
   }
 
-  // Ensure mandatory back-link to dstSlideUri even if source notesSlide omitted its .rels
+  // Ensure mandatory back-link to dstSlideUri and notesMaster even if source notesSlide omitted its .rels
+  if (dstPkg.rels.findRelationshipsByType(dstNotesUri, REL_TYPE_NOTES_MASTER).length === 0) {
+    const dstNotesMasterUri = ensureNotesMasterPart(dstPkg);
+    dstPkg.rels.addRelationship(dstNotesUri, REL_TYPE_NOTES_MASTER, dstNotesMasterUri);
+  }
   if (dstPkg.rels.findRelationshipsByType(dstNotesUri, REL_TYPE_SLIDE).length === 0) {
     dstPkg.rels.addRelationship(dstNotesUri, REL_TYPE_SLIDE, dstSlideUri);
   }

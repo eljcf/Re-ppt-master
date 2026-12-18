@@ -3,6 +3,7 @@ import {
   buildNotesSlideXml,
   createBlankPptxBytes,
   EMU_PER_PT,
+  ensureNotesMasterPart,
   normalizePartUri,
   OpcPackage,
   resolveOpcTargetUri,
@@ -30,6 +31,8 @@ const REL_TYPE_SLIDE_LAYOUT =
   'http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout';
 const REL_TYPE_NOTES_SLIDE =
   'http://schemas.openxmlformats.org/officeDocument/2006/relationships/notesSlide';
+const REL_TYPE_NOTES_MASTER =
+  'http://schemas.openxmlformats.org/officeDocument/2006/relationships/notesMaster';
 
 const CT_SLIDE =
   'application/vnd.openxmlformats-officedocument.presentationml.slide+xml';
@@ -574,13 +577,15 @@ export function packageCompiledSlidesToPptx(
       }
     }
 
-    // 5. Optional speaker notes (`notesSlideN.xml`)
+    // 5. Optional speaker notes (`notesSlideN.xml`) with mandatory ECMA-376 `notesMaster` link
     if (entry.notes !== undefined && entry.notes.trim().length > 0) {
       notesCount += 1;
       const notesUri = `ppt/notesSlides/notesSlide${slideNum}.xml`;
+      const notesMasterUri = ensureNotesMasterPart(pkg);
       pkg.setXmlPart(notesUri, buildNotesSlideXml(entry.notes));
       pkg.ensureContentTypeOverride(notesUri, CT_NOTES_SLIDE);
       pkg.rels.addRelationship(slideUri, REL_TYPE_NOTES_SLIDE, notesUri);
+      pkg.rels.addRelationship(notesUri, REL_TYPE_NOTES_MASTER, notesMasterUri);
       pkg.rels.addRelationship(notesUri, REL_TYPE_SLIDE, slideUri);
     }
 

@@ -61,6 +61,8 @@ export const CT_SLIDE_MASTER =
   'application/vnd.openxmlformats-officedocument.presentationml.slideMaster+xml';
 export const CT_NOTES_SLIDE =
   'application/vnd.openxmlformats-officedocument.presentationml.notesSlide+xml';
+export const CT_NOTES_MASTER =
+  'application/vnd.openxmlformats-officedocument.presentationml.notesMaster+xml';
 export const CT_THEME = 'application/vnd.openxmlformats-officedocument.theme+xml';
 export const CT_PRES_PROPS =
   'application/vnd.openxmlformats-officedocument.presentationml.presProps+xml';

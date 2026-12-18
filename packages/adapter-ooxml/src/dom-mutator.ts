@@ -16,6 +16,7 @@ import type {
 import {
   buildBlankSlideXml,
   buildNotesSlideXml,
+  ensureNotesMasterPart,
   TRANSPARENT_1X1_PNG_BYTES,
 } from './blank-pptx.js';
 import type { OoxmlRelationshipEntry } from './adapter.js';
@@ -1567,16 +1568,11 @@ export class OoxmlDomMutator {
           }
         } else {
           notesUri = this.pkg.allocatePartNumberedUri('ppt/notesSlides', 'notesSlide', 'xml');
+          const notesMasterUri = ensureNotesMasterPart(this.pkg);
           this.pkg.setXmlPart(notesUri, buildNotesSlideXml(mutation.notesText));
           this.pkg.ensureContentTypeOverride(notesUri, CT_NOTES_SLIDE);
+          this.pkg.rels.addRelationship(notesUri, REL_TYPE_NOTES_MASTER, notesMasterUri);
           this.pkg.rels.addRelationship(notesUri, REL_TYPE_SLIDE, slidePartUri);
-          if (this.pkg.hasPart('ppt/notesMasters/notesMaster1.xml')) {
-            this.pkg.rels.addRelationship(
-              notesUri,
-              REL_TYPE_NOTES_MASTER,
-              'ppt/notesMasters/notesMaster1.xml',
-            );
-          }
           this.pkg.rels.addRelationship(slidePartUri, REL_TYPE_NOTES_SLIDE, notesUri);
         }
 

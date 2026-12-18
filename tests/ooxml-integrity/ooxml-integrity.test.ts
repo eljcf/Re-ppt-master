@@ -5,6 +5,8 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
+  createBlankPptxBytes,
+  ensureNotesMasterPart,
   OpcPackage,
   type OoxmlPackageSnapshot,
   OoxmlWorkspaceReplica,
@@ -236,5 +238,105 @@ describe('OOXML save/reopen integrity & 4-layer architecture guardrails', () => 
     } finally {
       rmSync(workDir, { recursive: true, force: true });
     }
+  });
+
+  it('always emits ECMA-376 notesMaster1.xml and notesMaster relationships whenever notesSlides are authored via SlidesApp or NativeTsSvgCompiler', () => {
+    const workDir = mkdtempSync(join(tmpdir(), 'reppt-notesmaster-gate-'));
+    try {
+      const outPath = join(workDir, 'with_notes.pptx');
+      const cliBinPath = join(ROOT_DIR, 'packages/cli/dist/bin.js');
+      execFileSync(process.execPath, [cliBinPath, 'build', '-', '--out', outPath], {
+        input: `
+          const session = DeckBuilder.fromActive({ brand: "anthropic" });
+          session.addStructuredSlide("cover", { title: "Notes Master Gate", subtitle: "ECMA-376" }, { notes: "Track B speaker note" });
+          const s2 = SlidesApp.getActivePresentation().appendSlide();
+          s2.insertTextBox("Track A Slide", 48, 36, 400, 48);
+          s2.getNotesPage().getSpeakerNotesShape().getText().setText("Track A speaker note");
+        `,
+        encoding: 'utf8',
+      });
+
+      const bytes = new Uint8Array(readFileSync(outPath));
+      expect(verifyPptxBytesIntegrity(bytes).valid).toBe(true);
+      const pkg = OpcPackage.fromPptxBytes(bytes);
+      const notesMasterUri = 'ppt/notesMasters/notesMaster1.xml';
+      expect(pkg.hasPart(notesMasterUri)).toBe(true);
+      const presXml = new TextDecoder().decode(pkg.getRawBytes('ppt/presentation.xml')!);
+      expect(presXml).toContain('<p:notesMasterIdLst');
+
+      // notesMaster must reference a dedicated theme part (not shared with any slideMaster)
+      // so Microsoft PowerPoint opens the deck without a repair dialog.
+      const themeRelType = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme';
+      const slideMasterThemes = new Set(
+        pkg
+          .listPartUris()
+          .filter((u) => /^ppt\/slideMasters\/[^/]+\.xml$/i.test(u))
+          .flatMap((u) =>
+            pkg.rels.findRelationshipsByType(u, themeRelType).map((r) => r.resolvedTarget),
+          ),
+      );
+      const notesMasterThemeRels = pkg.rels.findRelationshipsByType(notesMasterUri, themeRelType);
+      expect(notesMasterThemeRels).toHaveLength(1);
+      const notesThemeUri = notesMasterThemeRels[0]!.resolvedTarget;
+      expect(pkg.hasPart(notesThemeUri)).toBe(true);
+      expect(slideMasterThemes.has(notesThemeUri)).toBe(false);
+      const contentTypesXml = new TextDecoder().decode(pkg.getRawBytes('[Content_Types].xml')!);
+      const escapedNotesTheme = notesThemeUri.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      expect(contentTypesXml).toMatch(
+        new RegExp(
+          `<Override[^>]*PartName="/${escapedNotesTheme}"[^>]*ContentType="application/vnd\\.openxmlformats-officedocument\\.theme\\+xml"`,
+        ),
+      );
+      const notesSlides = pkg
+        .listPartUris()
+        .filter((u) => /^ppt\/notesSlides\/notesSlide\d+\.xml$/.test(u));
+      expect(notesSlides.length).toBeGreaterThanOrEqual(2);
+      for (const nsUri of notesSlides) {
+        const rels = pkg.rels.listRelationships(nsUri);
+        expect(
+          rels.some(
+            (r) =>
+              r.typeUri ===
+                'http://schemas.openxmlformats.org/officeDocument/2006/relationships/notesMaster' &&
+              pkg.hasPart(r.resolvedTarget),
+          ),
+          `${nsUri} must link to an existing notesMaster part`,
+        ).toBe(true);
+      }
+    } finally {
+      rmSync(workDir, { recursive: true, force: true });
+    }
+  });
+
+  it('ensureNotesMasterPart avoids existing themeN collisions, is idempotent, and replaces dangling notesMaster rels', () => {
+    const pkg = OpcPackage.fromPptxBytes(createBlankPptxBytes({ widthPt: 960, heightPt: 540 }));
+    const theme1Bytes = pkg.getRawBytes('ppt/theme/theme1.xml')!;
+    pkg.setBinaryPart('ppt/theme/theme2.xml', new Uint8Array(theme1Bytes));
+    pkg.ensureContentTypeOverride(
+      'ppt/theme/theme2.xml',
+      'application/vnd.openxmlformats-officedocument.theme+xml',
+    );
+    // Inject a dangling notesMaster relationship pointing to a missing non-canonical target
+    const nmRelType =
+      'http://schemas.openxmlformats.org/officeDocument/2006/relationships/notesMaster';
+    pkg.rels.addRelationship('ppt/presentation.xml', nmRelType, 'ppt/notesMasters/missing9.xml');
+
+    const uri1 = ensureNotesMasterPart(pkg);
+    const uri2 = ensureNotesMasterPart(pkg);
+    expect(uri1).toBe('ppt/notesMasters/notesMaster1.xml');
+    expect(uri2).toBe(uri1);
+
+    const nmRels = pkg.rels.findRelationshipsByType('ppt/presentation.xml', nmRelType);
+    expect(nmRels).toHaveLength(1);
+    expect(nmRels[0]!.resolvedTarget).toBe('ppt/notesMasters/notesMaster1.xml');
+
+    const themeRelType =
+      'http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme';
+    const nmThemeRels = pkg.rels.findRelationshipsByType(uri1, themeRelType);
+    expect(nmThemeRels).toHaveLength(1);
+    expect(nmThemeRels[0]!.resolvedTarget).toBe('ppt/theme/theme3.xml');
+    expect(pkg.hasPart('ppt/theme/theme3.xml')).toBe(true);
+    expect(pkg.hasPart('ppt/theme/theme4.xml')).toBe(false);
+    expect(verifyPptxBytesIntegrity(pkg.toPptxBytes()).valid).toBe(true);
   });
 });

@@ -1,8 +1,10 @@
 import { zipSync } from 'fflate';
+import type { OpcPackage } from './opc-package.js';
 import { ptToEmu } from './units.js';
 import {
   CT_CORE_PROPS,
   CT_EXTENDED_PROPS,
+  CT_NOTES_MASTER,
   CT_PRESENTATION_MAIN,
   CT_PRES_PROPS,
   CT_RELATIONSHIPS,
@@ -11,16 +13,21 @@ import {
   CT_TABLE_STYLES,
   CT_THEME,
   CT_VIEW_PROPS,
+  docRoot,
   encodeUtf8,
   escapeXmlAttr,
   escapeXmlText,
+  findDirectChild,
+  insertChildInOrder,
   NS_A,
   NS_CT,
   NS_P,
   NS_PKG_REL,
   NS_R,
+  PRESENTATION_CHILD_ORDER,
   REL_TYPE_CORE_PROPS,
   REL_TYPE_EXTENDED_PROPS,
+  REL_TYPE_NOTES_MASTER,
   REL_TYPE_OFFICE_DOCUMENT,
   REL_TYPE_PRES_PROPS,
   REL_TYPE_SLIDE_LAYOUT,
@@ -115,6 +122,152 @@ export function buildNotesSlideXml(notesText: string): string {
     '  <p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>',
     '</p:notes>',
   ].join('\n');
+}
+
+/**
+ * Generates an ECMA-376 standard `ppt/notesMasters/notesMaster1.xml` part required by
+ * Microsoft PowerPoint and Apple Keynote/QuickLook whenever any `notesSlide` is present.
+ */
+export function buildDefaultNotesMasterXml(): string {
+  return [
+    XML_DECLARATION,
+    `<p:notesMaster xmlns:a="${NS_A}" xmlns:r="${NS_R}" xmlns:p="${NS_P}">`,
+    '  <p:cSld>',
+    '    <p:spTree>',
+    '      <p:nvGrpSpPr>',
+    '        <p:cNvPr id="1" name=""/>',
+    '        <p:cNvGrpSpPr/>',
+    '        <p:nvPr/>',
+    '      </p:nvGrpSpPr>',
+    '      <p:grpSpPr>',
+    '        <a:xfrm>',
+    '          <a:off x="0" y="0"/>',
+    '          <a:ext cx="0" cy="0"/>',
+    '          <a:chOff x="0" y="0"/>',
+    '          <a:chExt cx="0" cy="0"/>',
+    '        </a:xfrm>',
+    '      </p:grpSpPr>',
+    '      <p:sp>',
+    '        <p:nvSpPr>',
+    '          <p:cNvPr id="2" name="Slide Image Placeholder 1"/>',
+    '          <p:cNvSpPr><a:spLocks noGrp="1" noRot="1" noChangeAspect="1"/></p:cNvSpPr>',
+    '          <p:nvPr><p:ph type="sldImg" idx="2"/></p:nvPr>',
+    '        </p:nvSpPr>',
+    '        <p:spPr>',
+    '          <a:xfrm><a:off x="1143000" y="685800"/><a:ext cx="4572000" cy="3429000"/></a:xfrm>',
+    '          <a:prstGeom prst="rect"><a:avLst/></a:prstGeom>',
+    '        </p:spPr>',
+    '      </p:sp>',
+    '      <p:sp>',
+    '        <p:nvSpPr>',
+    '          <p:cNvPr id="3" name="Notes Placeholder 2"/>',
+    '          <p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr>',
+    '          <p:nvPr><p:ph type="body" sz="quarter" idx="3"/></p:nvPr>',
+    '        </p:nvSpPr>',
+    '        <p:spPr>',
+    '          <a:xfrm><a:off x="685800" y="4343400"/><a:ext cx="5486400" cy="4114800"/></a:xfrm>',
+    '          <a:prstGeom prst="rect"><a:avLst/></a:prstGeom>',
+    '        </p:spPr>',
+    '        <p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:pPr/><a:endParaRPr lang="en-US"/></a:p></p:txBody>',
+    '      </p:sp>',
+    '    </p:spTree>',
+    '  </p:cSld>',
+    '  <p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent1" accent2="accent2" accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" folHlink="folHlink"/>',
+    '  <p:hf/>',
+    '  <p:notesStyle>',
+    '    <a:lvl1pPr marL="0" algn="l"><a:defRPr sz="1200" lang="en-US"/></a:lvl1pPr>',
+    '  </p:notesStyle>',
+    '</p:notesMaster>',
+  ].join('\n');
+}
+
+/**
+ * Ensures the package contains a valid `ppt/notesMasters/notesMaster1.xml` linked from
+ * `ppt/presentation.xml` (`<p:notesMasterIdLst>`) and backed by its own dedicated theme part
+ * (`ppt/theme/themeN.xml`, never shared with `slideMaster*` — required by Microsoft PowerPoint
+ * to open without triggering a repair dialog). Safe to call idempotently before attaching any `notesSlide`.
+ */
+export function ensureNotesMasterPart(pkg: OpcPackage): string {
+  const existingRel = pkg.rels.findRelationshipsByType(
+    'ppt/presentation.xml',
+    REL_TYPE_NOTES_MASTER,
+  )[0];
+  if (existingRel && pkg.hasPart(existingRel.resolvedTarget)) {
+    return existingRel.resolvedTarget;
+  }
+
+  const notesMasterUri = 'ppt/notesMasters/notesMaster1.xml';
+  if (!pkg.hasPart(notesMasterUri)) {
+    pkg.setXmlPart(notesMasterUri, buildDefaultNotesMasterXml());
+  }
+  pkg.ensureContentTypeOverride(notesMasterUri, CT_NOTES_MASTER);
+
+  // Collect theme URIs owned by any slideMaster or handoutMaster so notesMaster gets a dedicated theme part.
+  const otherMasterThemes = new Set<string>();
+  for (const partUri of pkg.listPartUris()) {
+    if (/^ppt\/(slideMasters|handoutMasters)\/[^/]+\.xml$/i.test(partUri)) {
+      for (const rel of pkg.rels.findRelationshipsByType(partUri, REL_TYPE_THEME)) {
+        otherMasterThemes.add(rel.resolvedTarget);
+      }
+    }
+  }
+
+  const existingThemeRel = pkg.rels.findRelationshipsByType(notesMasterUri, REL_TYPE_THEME)[0];
+  const needsDedicatedTheme =
+    !existingThemeRel ||
+    !pkg.hasPart(existingThemeRel.resolvedTarget) ||
+    otherMasterThemes.has(existingThemeRel.resolvedTarget);
+
+  if (needsDedicatedTheme) {
+    if (existingThemeRel) {
+      pkg.rels.removeRelationship(notesMasterUri, existingThemeRel.rId);
+    }
+    const notesThemeUri = pkg.allocatePartNumberedUri('ppt/theme', 'theme', 'xml');
+    const sourceThemeUri = pkg.hasPart('ppt/theme/theme1.xml')
+      ? 'ppt/theme/theme1.xml'
+      : pkg.listPartUris().find((u) => /^ppt\/theme\/theme\d+\.xml$/i.test(u));
+    const sourceThemeBytes =
+      sourceThemeUri && pkg.rels.listRelationships(sourceThemeUri).length === 0
+        ? pkg.getRawBytes(sourceThemeUri)
+        : undefined;
+    if (sourceThemeBytes) {
+      pkg.setBinaryPart(notesThemeUri, new Uint8Array(sourceThemeBytes));
+    } else {
+      pkg.setXmlPart(notesThemeUri, buildDefaultThemeXml());
+    }
+    pkg.ensureContentTypeOverride(notesThemeUri, CT_THEME);
+    pkg.rels.addRelationship(notesMasterUri, REL_TYPE_THEME, notesThemeUri);
+  } else {
+    pkg.ensureContentTypeOverride(existingThemeRel.resolvedTarget, CT_THEME);
+  }
+
+  let nmRId: string;
+  if (existingRel && existingRel.resolvedTarget === notesMasterUri) {
+    nmRId = existingRel.rId;
+  } else {
+    if (existingRel) {
+      pkg.rels.removeRelationship('ppt/presentation.xml', existingRel.rId);
+    }
+    nmRId = pkg.rels.addRelationship('ppt/presentation.xml', REL_TYPE_NOTES_MASTER, notesMasterUri);
+  }
+
+  const presDoc = pkg.getMutableXmlDom('ppt/presentation.xml');
+  const presRoot = docRoot(presDoc);
+  let nmIdLst = findDirectChild(presRoot, 'notesMasterIdLst');
+  if (!nmIdLst) {
+    nmIdLst = presDoc.createElementNS(NS_P, 'p:notesMasterIdLst');
+    insertChildInOrder(presRoot, nmIdLst, PRESENTATION_CHILD_ORDER);
+  }
+  const existingNmId = findDirectChild(nmIdLst, 'notesMasterId');
+  if (existingNmId) {
+    existingNmId.setAttributeNS(NS_R, 'r:id', nmRId);
+  } else {
+    const nmIdEl = presDoc.createElementNS(NS_P, 'p:notesMasterId');
+    nmIdEl.setAttributeNS(NS_R, 'r:id', nmRId);
+    nmIdLst.appendChild(nmIdEl);
+  }
+
+  return notesMasterUri;
 }
 
 function buildDefaultThemeXml(): string {

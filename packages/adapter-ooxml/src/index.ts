@@ -9,9 +9,11 @@ export {
 
 export {
   buildBlankSlideXml,
+  buildDefaultNotesMasterXml,
   buildNotesSlideXml,
   createBlankPptxBytes,
   type CreateBlankPptxOptions,
+  ensureNotesMasterPart,
   TRANSPARENT_1X1_PNG_BYTES,
 } from './blank-pptx.js';
 
