@@ -2,11 +2,21 @@
 
 - **Executed At**: `2026-12-15T07:52:08.964Z`
 - **Total Suite Wall-Clock**: `3.35s` (40 tasks executed live via `RePptMcpServer`)
-- **Overall Release Gate Verdict**: **PASS (ALL GATES MET)**
+- **Overall Release Gate Verdict**: **PASS (ALL GATES MET)** *(scripted candidate vs. modeled baseline; see methodology note below)*
+
+> **Methodology & Scope Notes** (`benchmarks/runner/run-benchmark.ts`)
+> - **Scripted candidate execution (no LLM)**: All 40 candidate tasks run deterministic, pre-written scripted MCP tool calls directly against `RePptMcpServer` (`inspect_deck`, `execute_script`, `build_deck`, `search_api`, `fallback_op`) on real temporary `.pptx` files. No LLM inference is invoked; `Total Duration` (`4,007 ms`) sums per-task `durationMs` (with `G01..G20` executed at `concurrency: 3`, so the sum exceeds the `3.35s` suite wall-clock) and excludes LLM latency.
+> - **Modeled / heuristic baseline & scoring**:
+>   - `Candidate Tokens` (`226,973`) are estimated via `computeMultiTurnTokens` (`ceil(chars / 3.6)` prefix-caching accounting) from actual `SKILL.md` + task prompt + actual MCP tool call/result character lengths plus a fixed 160-char final assistant reply — not live LLM tokenizer counts.
+>   - `Upstream Baseline` duration (`210,618 ms`), tokens (`35,946,610`), turns (`552`), pass rate (hardcoded `passed: true`), and visual score (`87.9`) are **formula-modeled / heuristic** (combining measured upstream static prompt file lengths and measured Python startup latency `814.4 ms` with per-task `baselineTurns`, fixed per-turn char assumptions, per-slide timing constants, and static `baselineVisualScore` values) — **not** live end-to-end LLM runs of `upstream/ppt-master`.
+>   - `Candidate Avg Visual / Editability Score` (`97.8`) uses the rule-based `scoreCandidateVisualQuality` heuristic (`25` OPC valid + `25` task pass + `21` native shapes + up to `4` additional native OOXML features + up to `25` lossless ratio for editing or `22` for generation/beautify), not human or pixel-rendered aesthetic grading.
+> - **OPC check vs. desktop repair dialogs**: `OPC Integrity / Repair Dialog Rate` (`0.0%`) measures `invalidOpcCount / 40` via `verifyPptxBytesIntegrity` (ECMA-376 XML/rels/ID checks), not opening all 40 decks in Microsoft PowerPoint or Keynote.
+> - **Phase 4 SSIM vs. Office rendering**: The Phase 4 SSIM (`0.9930`) is computed using deterministic `SlideTree` PNG rasterization (`renderSlideTreePageToPngBytes` + `computeRgbSsim`), **not** LibreOffice, PowerPoint, or Keynote pixel rendering (headless LibreOffice is not installed locally; see `.github/workflows/ci.yml` for Linux headless LibreOffice rendering via `verify-libreoffice-render`).
+> - **Snapshot & live Agent E2E**: Section 2 `SKILL.md` counts (`103` lines / `6,309` chars) reflect the `2026-12-15` snapshot at execution time (measured numbers below are kept verbatim; the current `SKILL.md` is `114` lines / `10,175` chars, `~2,827` tokens at `chars / 3.6`). For live end-to-end runs driven by a real Coding Agent (Claude Code), see [`benchmarks/reports/real-agent-e2e-report.md`](./real-agent-e2e-report.md).
 
 ## 1. Release Gate Acceptance Summary
 
-| Gate Metric | Upstream Baseline | re-ppt-master Candidate | Delta / Reduction | Gate Threshold | Verdict |
+| Gate Metric | Upstream Baseline (Modeled) | re-ppt-master Candidate (Scripted MCP) | Delta / Reduction | Gate Threshold | Verdict |
 |---|---:|---:|---:|---:|:---:|
 | **Task Pass Rate** | 100.0% | 100.0% | — | 100.0% | PASS |
 | **Total Duration** | 210,618 ms | 4,007 ms | **-98.1%** | >= 50.0% | PASS |
@@ -87,4 +97,4 @@
 | Avg SlideTree Raster SSIM | 1.0000 (ref) | **0.9930** (per-slide: 0.9989, 0.9893, 0.9922, 0.9923, 0.9923) | PASS (>= 0.99) |
 | Python Runtime Required | Yes (CPython + python-pptx + XlsxWriter) | **No (Zero Python, Pure TS + Optional WASM)** | PASS |
 
-> Note: Headless LibreOffice (`soffice`) is not installed in this macOS environment; visual SSIM was measured using deterministic SlideTree PNG rasterization (`renderSlideTreePageToPngBytes` + `computeRgbSsim`) paired with 100% ECMA-376 OPC XML/rels/workbook verification.
+> Note: Headless LibreOffice (`soffice`) is not installed in this macOS environment; visual SSIM (`0.9930`) was measured using deterministic `SlideTree` PNG rasterization (`renderSlideTreePageToPngBytes` + `computeRgbSsim`) rather than LibreOffice, PowerPoint, or Keynote pixel rendering, paired with 100% ECMA-376 OPC XML/rels/workbook verification. For Linux headless LibreOffice rendering validation, see the `verify-libreoffice-render` job in `.github/workflows/ci.yml`.

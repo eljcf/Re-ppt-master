@@ -145,18 +145,20 @@ flowchart LR
 测试全绿不代表架构合格。人工与 Verifier 提审时必须逐条核查以下两类典型 AI 退化陷阱：
 
 #### A. 防「短视（Myopia / Patch-over-Patch）」检查清单
-- [ ] **零构建胶水代码**：是否为了绕过某个 ESM/WASM 导入报错，引入了多余的预构建脚本、自定义 bundler 插件或数百行路径拼接胶水？（回退到最小原生 `tsconfig` / `tsup` / `pnpm` 配置解决根因）。
-- [ ] **零补丁式特判**：是否在适配器中针对某一个测试 fixture 硬编码了 magic ID 或脆弱字符串替换，而非走统一的 `OpcRelationshipManager` 与主题继承求值器？
-- [ ] **包体积与启动延迟守恒**：CLI 冷启动执行一次 `--version` 或 `doc` 检索是否保持在 `< 100 ms`？入口包体积是否轻量无冗余打包？
+- [x] **零构建胶水代码**：是否为了绕过某个 ESM/WASM 导入报错，引入了多余的预构建脚本、自定义 bundler 插件或数百行路径拼接胶水？（回退到最小原生 `tsconfig` / `tsup` / `pnpm` 配置解决根因）。（**已核验 2026-12-18**：仅使用原生 `tsc -b` 8 包引用构建与 `tsconfig.base.json`，无 `tsup`/webpack/自定义 bundler 插件；`scripts/prepare-dist.mjs` 仅 62 行，负责同步模板资产、拷贝 `LICENSE`/`NOTICE`（`--sync-legal`）与 `chmod 0o755` 可执行权限。）
+- [x] **零补丁式特判**：是否在适配器中针对某一个测试 fixture 硬编码了 magic ID 或脆弱字符串替换，而非走统一的 `OpcRelationshipManager` 与主题继承求值器？（**已核验 2026-12-18**：静态检查 `packages/adapter-ooxml/src/`，关系与主题均统一走 `OpcRelationshipManager`（`rels.*` 共 80 处调用）、`theme-and-inheritance.ts` 与 `@xmldom/xmldom` DOM；未发现 fixture/任务名硬编码特判或面向 XML 节点的正则替换，`.replace(/.../)` 仅用于 hex/路径/换行/XML 转义与字符串规范化。）
+- [x] **包体积与启动延迟守恒**：CLI 冷启动执行一次 `--version` 或 `doc` 检索是否保持在 `< 100 ms`？入口包体积是否轻量无冗余打包？（**已核验 2026-12-18**：5 次独立子进程实测 `node packages/cli/dist/bin.js --version` 中位数 **33.8 ms**（30.2–40.9 ms）、`doc Shape.setText` 中位数 **42.0 ms**（41.9–42.9 ms）、`doc "设置文本框垂直居中" --limit 2` 中位数 **44.3 ms**（43.2–58.1 ms），均 `< 100 ms`；入口包未压缩 `dist/` 为 `cli` **39.7 KiB**、`mcp-server` **47.3 KiB**；`compiler-svg` 含 `dist/` **1.49 MiB** 及零仓库离线模板/静态表 `assets/` **3.97 MiB**，其中 `templates/` **2.76 MiB**。）
 
 #### B. 防「偷懒（Laziness / Legacy Copy-Catting）」检查清单
-- [ ] **未回退旧工作流**：是否受 `upstream/ppt-master` 旧文档影响，偷偷在新代码里让 Agent 先写临时 `.svg`/`.js` 文件，或复辟了 `pptx_to_svg --roundtrip` 的有损编辑路径？
-- [ ] **能力归位正确**：新增的高频批量编辑/生成能力是否按规范设计进了 `Slide Script`（`SlidesApp` 或 `DeckBuilder`）并同步到了 AST `doc-index`，而不是图省事直接往 `fallback_op` 或 MCP 顶层塞新的原子工具？
-- [ ] **零跨层走私**：是否为了少写几行端口接口，在 `script-api` 或 `mcp-server` 里直接操作了文件系统或 XML DOM？
+- [x] **未回退旧工作流**：是否受 `upstream/ppt-master` 旧文档影响，偷偷在新代码里让 Agent 先写临时 `.svg`/`.js` 文件，或复辟了 `pptx_to_svg --roundtrip` 的有损编辑路径？（**已核验 2026-12-18**：`packages/` 源码零 `pptx_to_svg` / `--roundtrip` 调用；`cli` / `mcp-server` / `runtime` 零临时 `.js`/`.svg` 写盘，CLI `exec` 与 `build` 原生支持 `-e`/`--eval` 与 `-`（`stdin`）；仅默认关闭的可选 `PythonBridgeCompiler`（`packages/compiler-svg/src/python-bridge.ts`）在 `os.tmpdir()` 内写临时桥接文件；`upstream/ppt-master/` `git status -s` 为空。）
+- [x] **能力归位正确**：新增的高频批量编辑/生成能力是否按规范设计进了 `Slide Script`（`SlidesApp` 或 `DeckBuilder`）并同步到了 AST `doc-index`，而不是图省事直接往 `fallback_op` 或 MCP 顶层塞新的原子工具？（**已核验 2026-12-18**：`MCP_META_TOOLS` 严格锁定 5 个元工具；`fallback_op` 仅承接 5 个长尾原生操作及 `list_ops`/`get_schema`；`doc-index` `verifyCatalogFreshness` 返回 `{"fresh":true}`；`skills/re-ppt-master/scripts/re-ppt.mjs` 仅 225 B 单行 import 转发。）
+- [x] **零跨层走私**：是否为了少写几行端口接口，在 `script-api` 或 `mcp-server` 里直接操作了文件系统或 XML DOM？（**已核验 2026-12-18**：`packages/script-api` 无 `dependencies`，`src/` 零 `node:*`、零 `jszip`/`fflate`/`xmldom` 与 EMU 换算逻辑（仅 JSDoc 注释提及 `<a:r>`/`<a:stCxn>`/`<a:endCxn>`）；`packages/mcp-server/src/` 仅导入 `@re-ppt-master/{doc-index,runtime,slidetree}`，零 `node:*`/FS/XML DOM；`packages/slidetree/src/` 零框线字符；`packages/` 零 `node:vm`；并由 `scripts/ci-gates.mjs` 持续门禁。）
 
 ---
 
 ## 4. 分阶段重构实施方案（Phase 0 ~ Phase 4 垂直切片路线图）
+
+> **当前整体状态**：Phase 0–4 代码实现与 138 项单测/集成用例门禁（原 137 项 + `notesMaster` 独立主题回归 1 项）已完成，待 npm 正式发布与部分外部环境实测（其余 4 个 Agent / 真实 PowerPoint 全量 / LibreOffice CI 首次运行）。
 
 ```mermaid
 flowchart TD
@@ -169,14 +171,14 @@ flowchart TD
     P0 --> P1 --> P2 --> P3 --> P4
 ```
 
-### Phase 0：架构契约、上游基线审计与 8 包原生脚手架（当前里程碑）
+### Phase 0：架构契约、上游基线审计与 8 包原生脚手架（已完成）
 - **交付范围**：
   - 只读克隆 `upstream/ppt-master` (`v7.0.0`) 并完成全量量化审计（`ADR-0001`）；
   - 锁定全栈 TS + 渐进编译桥接（`ADR-0002`）、生成与编辑双轨融合 + `Workspace` 毒化锁状态机（`ADR-0003`）、`SlideTree` 协议（`slidetree-spec.md`）与 `Slide Script` / `doc` / `MCP` 契约（`slide-script-and-mcp-spec.md`）；
   - 落盘 `pnpm` Monorepo 8 包极简原生骨架、`skills/re-ppt-master/SKILL.md`（`≤ 120` 行）、`benchmarks/` 与 `tests/` 契约骨架。
 - **准出门禁**：`script-api` 零外部依赖；`mcp-server` 元工具数严格 `≤ 5`；`Workspace` 防吞异常锁定、墓碑句柄拦截、`pt ↔ EMU` 换算与 `SlideTree` 零框线输出契约单测 **`pnpm typecheck && pnpm build && pnpm test` 100% 全绿**。
 
-### Phase 1：存量查看与高频文本/形状/线条无损编辑闭环
+### Phase 1：存量查看与高频文本/形状/线条无损编辑闭环（已完成）
 - **核心垂直切片**：
   1. **`adapter-ooxml` 只读快照与继承求值**：基于 `fflate`/`jszip` + `@xmldom/xmldom` 解析 `.pptx`，实现母版→版式→单页背景/字号/主题色（`ppt/theme/theme1.xml`）继承解析、`GROUP` 递归全局 `pt` 坐标展开、连接线 `connector` 与 `UNSUPPORTED(CHART|SMARTART|...)` 识别。
   2. **`slidetree` 全模式序列化**：完整实现默认紧凑结构树、`--pages`/`--elements` 过滤与 `--fields text,style,geo,notes,theme` 紧凑行文本模式。
@@ -184,27 +186,29 @@ flowchart TD
   4. **`doc-index` 构建期 AST 检索**：上线 TS Compiler API 扫描器与四路（误猜纠偏 + BM25F + Trigram + 兜底路由）RRF 融合检索。
 - **准出门禁**：多栏数据对比卡片动态重构与“跨 20 页批量改标题字号/替换季度文案”基准用例单次内联脚本跑通，原稿未触碰页与 SmartArt 100% 字节无损，真客户端打开零报错。
 
-### Phase 2：图片/表格复杂编辑与一期高美感生成引擎双轨合龙
+### Phase 2：图片/表格复杂编辑与一期高美感生成引擎双轨合龙（已完成）
 - **核心垂直切片**：
   1. **`Image` 与 `Table` 深度无损编辑**：实现 `Image.replace(source, crop)` 原地换图（媒体流写入 `ppt/media/`、`.rels` 与 `[Content_Types].xml` 联动、`srcRect` 居中裁剪计算、保留原层级/动效/Alt Text）；实现 `Table` 行列增删与 `[merged]` 合并单元格（`gridSpan`/`rowSpan`/`hMerge`/`vMerge`）安全读写及 `--fields table` 拓扑输出。
   2. **`compiler-svg` 一期 `PythonBridgeCompiler` 上线**：通过 `python3 -B` + `os.tmpdir()` 隔离事务目录受控桥接 `upstream/ppt-master/skills/ppt-master/scripts/svg_quality_checker.py` 与 `svg_to_pptx.py`（含 `drawingml/`、22 种原生图表 + `.xlsx`、原生表格、OMML 公式、187 种预设形状、布尔运算与 203 种动画预设）。
   3. **模板库迁移与 `DeckBuilder` / `insertSvgFragment` 双轨合龙**：同步上游 `templates/`（21 个 `brands`、7 套 `layouts`、2 套 `decks`、14 种 `styles`、33 个 `charts`、6 个 `tables` 及 `icons` 检索），支持在同一段 PTC 脚本内混用模板批量建页、局部 SVG 片段注入与 `SlidesApp` 二次微调。
 - **准出门禁**：单次 `re-ppt build -` 脚本可生成含原生可双击编辑图表、OMML 公式、原生表格与品牌主题色的 10+ 页汇报 PPTX，生成耗时与工具调用轮次较上游手工工作流下降 ≥ 50%。
 
-### Phase 3：极简 Code Mode MCP、跨 Agent Skill 生态与全量 Benchmark 验收
+### Phase 3：极简 Code Mode MCP、跨 Agent Skill 生态与全量 Benchmark 验收（已完成实现）
 - **核心垂直切片**：
   1. **`@re-ppt-master/mcp-server` 与 `fallback_op` 完备化**：完备 5 个元工具（`inspect_deck`、`execute_script`、`search_api`、`build_deck`、`fallback_op`），补齐 `update_slide_transition`（含 `morph`）、`update_chart_data`、`export_slide_previews` 等低频兜底能力。
   2. **主流 Agent 开箱适配验证**：在 Claude Code、Codex、Cursor、Antigravity、Windsurf 等主流 Agent 环境中完成 `SKILL.md` 与 `stdio` MCP 零手工配置接入验证。
   3. **`benchmarks/` 自动化回归套件跑通**：构建 20 项存量编辑评测集（覆盖跨页批量样式、动态卡片布局重构、表格/图片无损替换等核心维度）+ 20 项从零生成/整稿美化评测集（对标 `upstream/ppt-master` 基线），产出自动化对比报告。
 - **准出门禁**：全面达成第 5 节全部量化验收门槛。
+- **当前状态说明**：5 个 MCP 元工具、`fallback_op`、40 项脚本化 Benchmark（候选真跑 / 上游基线与视觉分为公式与静态字符模型估算，见 [`benchmarks/reports/phase3-4-benchmark-report.md`](../benchmarks/reports/phase3-4-benchmark-report.md)）及 Claude Code（`tclaude`）真实 MCP E2E 抽测（见 [`benchmarks/reports/real-agent-e2e-report.md`](../benchmarks/reports/real-agent-e2e-report.md)，Run 2 实测 Task A 2 轮 / 1 次 MCP、Task B 3 轮 / 2 次 MCP，2 份产物均已通过 macOS Microsoft PowerPoint 16.110.2 零修复弹窗打开与 Apple QuickLook 首页缩略图校验）已完成；当前 `SKILL.md` 为 114 行 / 10,175 字符（~2,827 tokens，按 `chars / 3.6` 估算，严格 `≤ 120` 行；略高于第 5 节 `< 2,000` 静态 Token 目标，但通过内嵌高频配方将真实 Agent 总输入 Token 降低 93.7%–98.0%）。Codex / Cursor / Antigravity / Windsurf 已提供配置模板，待实机环境实测；上游 `ppt-master` 尚未在真实 LLM 端到端环境中对比实跑。
 
-### Phase 4：`compiler-svg` 二期纯 TS/WASM 重铸与零 Python 依赖独立分发
+### Phase 4：`compiler-svg` 二期纯 TS/WASM 重铸与零 Python 依赖独立分发（已完成实现）
 - **核心垂直切片**（严格在 `SvgCompilerPort` 内部按 4 个子切片替换，上层零改动）：
   - **Slice 4A**：纯 TS 移植 `pptx_shapes/`（187 种预设几何公式）与 `svg_to_pptx/drawingml/` 核心矢量/渐变/富文本基线编译器，复用 `adapter-ooxml` 直接建包（卸载 `python-pptx`）；
   - **Slice 4B**：纯 TS 移植 `native_objects/table.py`、LaTeX/mhchem → OMML 公式编译器、`pptx_animations.py` 与 `pptx_transitions.py`；
   - **Slice 4C**：纯 TS 移植 22 种原生图表 XML 生成器与轻量内嵌 `.xlsx` 写入器（卸载 `XlsxWriter` / `openpyxl`）；
   - **Slice 4D**：接入按需懒加载的 `pathkit-wasm` 与 `harfbuzzjs` WASM 模块替换 `skia-pathops` / `uharfbuzz`，纯 TS 收敛 `svg_quality` 排版碰撞/对比度校验规则。
 - **准出门禁**：全量模板与评测集通过双引擎 Differential Gate（OPC 完整性 100%、原生可编辑对象不降级、渲染图像 **SSIM ≥ 0.99**），发布零 Python 运行时依赖的单 `npx @re-ppt-master/mcp-server` / `@re-ppt-master/cli` 正式版。
+- **当前状态说明**：Slice 4A–4D 纯 TS 实现与双引擎 Differential Gate（OPC 100%、确定性 `SlideTree` 栅格 SSIM **0.9930**，非 LibreOffice/PowerPoint/Keynote 像素渲染）已完成，`pathkit-wasm`（`"*"`）与 `harfbuzzjs`（`"*"`）以 `@re-ppt-master/compiler-svg` 的可选 `peerDependencies` 声明（`peerDependenciesMeta.*.optional: true`，默认纯 TS 零 WASM 下载）；`0.1.0` 发布包配置（含 `LICENSE`/`NOTICE` 随包打包）与 CI/Release 工作流（`.github/workflows/ci.yml` 的 `verify-libreoffice-render` 及 `.github/workflows/release.yml`）已就绪，待 npm 正式发布、LibreOffice CI 首次运行及真实 PowerPoint 全量抽检。
 
 ---
 
