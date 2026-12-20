@@ -74,5 +74,5 @@
   <rect x="662" y="202" width="192.0" height="11" rx="5.5" fill="#21262D"/>
   <rect x="662" y="202" width="5.6" height="11" rx="5.5" fill="#FB923C"/>
   <text x="916" y="211.2" text-anchor="end" class="m" font-size="10.4" font-weight="700" fill="#FB923C">26.1k</text>
-  <text x="28" y="263" class="f" font-size="10.5" fill="#6E7681">Source: benchmarks/reports/real-agent-e2e-report.md (Run 2 final; not upstream ppt-master) · Both outputs opened in PowerPoint 16.110.2 with 0 dialogs</text>
+  <text x="28" y="263" class="f" font-size="10.5" fill="#6E7681">Source: benchmarks/reports/real-agent-e2e-report.md (Run 2 final · same-repo comparison, not upstream ppt-master)</text>
 </svg>
