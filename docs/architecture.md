@@ -30,7 +30,7 @@ re-ppt-master/
 │   ├── ci-gates.mjs                  # 校验 SKILL.md<=120、script-api 零依赖、MCP 5 工具、AST 新鲜度、5 平台插件清单、文档链接锚点与可选 WASM peerDeps
 │   └── verify-libreoffice-render.mjs # 无头 LibreOffice + pdftoppm 渲染门禁脚本（生成+编辑各 4 页；缺 soffice 默认跳过）
 ├── docs/
-│   ├── assets/                       # README 中英架构图（architecture_zh.svg / architecture_en.svg）
+│   ├── assets/                       # README 中英双主题架构图与实测图（architecture_* / benchmark_*，含 _dark.svg）
 │   ├── architecture.md               # 本文件：项目文件夹架构与依赖规范
 │   ├── agent-integration.md          # Claude Code / Codex / Cursor / Antigravity / Windsurf 接入指南
 │   ├── development-rules-and-roadmap.md # 开发规则、五步自验证纪律与分阶段重构路线图

@@ -1,0 +1,100 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="326" viewBox="0 0 960 326" fill="none" role="img" aria-label="re-ppt-master 双轨架构图：存量 .pptx 经 inspect_deck 进入 Track A execute_script 无损批改；生成需求直接进入 Track B build_deck 零 Python 编译；双轨共处 Worker + QuickJS-ng WASM 沙箱并支持 search_api 与 fallback_op，经原子提交输出兼容 PowerPoint 与 LibreOffice 的 .pptx">
+  <defs>
+    <filter id="arch_zh_dark_sh" x="-10%" y="-10%" width="120%" height="130%" color-interpolation-filters="sRGB">
+      <feDropShadow dx="0" dy="2" stdDeviation="4" flood-color="#000000" flood-opacity="0.35"/>
+    </filter>
+    <style>
+      .f { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", sans-serif; }
+      .m { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+    </style>
+  </defs>
+
+  <rect x="0.5" y="0.5" width="959" height="325" rx="16" fill="#0D1117" stroke="#30363D"/>
+
+  <!-- Column headers -->
+  <text x="122" y="29" text-anchor="middle" class="m" font-size="10.2" font-weight="600" fill="#6E7681" letter-spacing="0.06em">输入与感知</text>
+  <text x="480" y="29" text-anchor="middle" class="m" font-size="9.8" font-weight="600" fill="#8B949E" letter-spacing="0.03em">SANDBOX · env: {} Worker 池 + QuickJS-ng WASM · 白名单资源桥接</text>
+  <text x="838" y="29" text-anchor="middle" class="m" font-size="10.2" font-weight="600" fill="#34D399" letter-spacing="0.06em">原子提交与验收</text>
+
+  <!-- Left Top Card: inspect_deck -->
+  <g filter="url(#arch_zh_dark_sh)">
+    <rect x="26" y="56" width="192" height="78" rx="12" fill="#161B22" stroke="#30363D" stroke-width="1.2"/>
+  </g>
+  <text x="42" y="79" class="m" font-size="10" font-weight="600" fill="#8B949E">存量 .pptx</text>
+  <text x="42" y="102" class="m" font-size="14" font-weight="700" fill="#F0F6FC">inspect_deck</text>
+  <text x="42" y="121" class="f" font-size="11.2" fill="#8B949E">SlideTree · 全局 pt 坐标</text>
+
+  <!-- Left Bottom Card: Prompt & Specs -->
+  <g filter="url(#arch_zh_dark_sh)">
+    <rect x="26" y="150" width="192" height="78" rx="12" fill="#161B22" stroke="#30363D" stroke-width="1.2"/>
+  </g>
+  <text x="42" y="173" class="m" font-size="10" font-weight="600" fill="#8B949E">自然语言 / 模板</text>
+  <text x="42" y="196" class="f" font-size="14" font-weight="700" fill="#F0F6FC">Prompt &amp; Specs</text>
+  <text x="42" y="215" class="f" font-size="11.2" fill="#8B949E">21 品牌 · 7 版式 · 14 样式</text>
+
+  <!-- Center Dashed Sandbox Boundary -->
+  <rect x="256" y="40" width="448" height="240" rx="14" fill="#11161D" stroke="#30363D" stroke-width="1.25" stroke-dasharray="5 4"/>
+
+  <!-- Track A: execute_script -->
+  <g filter="url(#arch_zh_dark_sh)">
+    <rect x="274" y="56" width="412" height="78" rx="11" fill="#261710" stroke="#9A3412" stroke-width="1.2"/>
+  </g>
+  <rect x="290" y="70" width="5.5" height="50" rx="2.75" fill="#FB923C"/>
+  <text x="308" y="78" class="m" font-size="10" font-weight="700" fill="#FDBA74" letter-spacing="0.06em">TRACK A · 无损编辑</text>
+  <text x="308" y="102" class="m" font-size="15" font-weight="700" fill="#F0F6FC">execute_script</text>
+  <text x="308" y="121" class="f" font-size="11.4" fill="#C9D1D9">SlidesApp 内存 DOM · 未改页与 SmartArt 字节一致</text>
+  <rect x="634" y="79" width="34" height="32" rx="8" fill="#161B22" stroke="#9A3412" stroke-width="1"/>
+  <line x1="642" y1="90" x2="656" y2="90" stroke="#FB923C" stroke-width="2" stroke-linecap="round"/>
+  <line x1="642" y1="96" x2="660" y2="96" stroke="#9A3412" stroke-width="2" stroke-linecap="round"/>
+  <line x1="642" y1="102" x2="652" y2="102" stroke="#FB923C" stroke-width="2" stroke-linecap="round"/>
+
+  <!-- Track B: build_deck -->
+  <g filter="url(#arch_zh_dark_sh)">
+    <rect x="274" y="150" width="412" height="78" rx="11" fill="#161B22" stroke="#30363D" stroke-width="1.2"/>
+  </g>
+  <rect x="290" y="164" width="5.5" height="50" rx="2.75" fill="#FB923C"/>
+  <text x="308" y="172" class="m" font-size="10" font-weight="700" fill="#FDBA74" letter-spacing="0.06em">TRACK B · 零 Python 生成</text>
+  <text x="308" y="196" class="m" font-size="15" font-weight="700" fill="#F0F6FC">build_deck</text>
+  <text x="308" y="215" class="f" font-size="11.4" fill="#C9D1D9">NativeTsSvgCompiler · 原生图表 / 表格 / OMML</text>
+  <rect x="634" y="173" width="34" height="32" rx="8" fill="#261710" stroke="#9A3412" stroke-width="1"/>
+  <rect x="641" y="191" width="4.5" height="8" rx="1" fill="#9A3412"/>
+  <rect x="648.7" y="182" width="4.5" height="17" rx="1" fill="#FB923C"/>
+  <rect x="656.5" y="186" width="4.5" height="13" rx="1" fill="#FB923C"/>
+
+  <!-- Support chips row (generous symmetric padding) -->
+  <rect x="274" y="241" width="194" height="27" rx="7" fill="#161B22" stroke="#30363D" stroke-width="1"/>
+  <text x="371" y="258.5" text-anchor="middle" font-size="10.2"><tspan class="m" font-weight="700" fill="#F0F6FC">search_api</tspan><tspan class="f" fill="#6E7681"> · </tspan><tspan class="f" fill="#8B949E">离线 AST 检索纠偏</tspan></text>
+
+  <rect x="478" y="241" width="208" height="27" rx="7" fill="#161B22" stroke="#30363D" stroke-width="1"/>
+  <text x="582" y="258.5" text-anchor="middle" font-size="10.2"><tspan class="m" font-weight="700" fill="#F0F6FC">fallback_op</tspan><tspan class="f" fill="#6E7681"> · </tspan><tspan class="f" fill="#8B949E">morph · SmartArt · 图表</tspan></text>
+
+  <!-- Right Card: Clean .pptx -->
+  <g filter="url(#arch_zh_dark_sh)">
+    <rect x="742" y="56" width="192" height="172" rx="14" fill="#0B261E" stroke="#065F46" stroke-width="1.3"/>
+  </g>
+  <rect x="816" y="74" width="44" height="44" rx="12" fill="#10B981"/>
+  <path d="M828.5 96.5 L834.8 102.8 L847.5 89.8" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="838" y="138" text-anchor="middle" class="m" font-size="9.5" font-weight="700" fill="#34D399" letter-spacing="0.06em">ECMA-376 合规</text>
+  <text x="838" y="162" text-anchor="middle" class="m" font-size="16" font-weight="700" fill="#F0F6FC">Clean .pptx</text>
+  <text x="838" y="182" text-anchor="middle" class="f" font-size="11" fill="#C9D1D9">异常立即毒化回滚</text>
+  <text x="838" y="198" text-anchor="middle" class="f" font-size="11" fill="#C9D1D9">自动 OPC 回读校验</text>
+  <rect x="756" y="241" width="164" height="27" rx="13.5" fill="#161B22" stroke="#065F46" stroke-width="1"/>
+  <text x="838" y="258.5" text-anchor="middle" class="f" font-size="10.6" font-weight="600" fill="#34D399">PowerPoint / LO 零报错</text>
+
+  <!-- Connectors Left -> Sandbox -->
+  <path d="M218 95 H269" stroke="#FB923C" stroke-width="1.7" stroke-linecap="round"/>
+  <path d="M265 90.8 L270.5 95 L265 99.2" stroke="#FB923C" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <path d="M218 189 H269" stroke="#8B949E" stroke-width="1.7" stroke-linecap="round"/>
+  <path d="M265 184.8 L270.5 189 L265 193.2" stroke="#8B949E" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Connectors Sandbox -> Right -->
+  <path d="M686 95 C714 95, 714 142, 737 142" stroke="#34D399" stroke-width="1.7" stroke-linecap="round"/>
+  <path d="M686 189 C714 189, 714 142, 737 142" stroke="#34D399" stroke-width="1.7" stroke-linecap="round"/>
+  <path d="M733 137.8 L738.5 142 L733 146.2" stroke="#34D399" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Footer -->
+  <line x1="26" y1="294" x2="934" y2="294" stroke="#21262D" stroke-width="1"/>
+  <text x="26" y="313" class="f" font-size="10.6" fill="#8B949E">双轨并行架构（编辑与生成共用同一隔离 Workspace 与校验器）</text>
+  <text x="934" y="313" text-anchor="end" class="m" font-size="10.2" fill="#6E7681">5 个 Code Mode MCP 元工具 · 零临时脚本</text>
+</svg>
