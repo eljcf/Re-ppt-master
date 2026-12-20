@@ -1,19 +1,23 @@
 <div align="center">
 
-<img src="./assets/logo.svg" alt="re-ppt-master logo" width="64" height="64" />
-
-# re-ppt-master
-
-**无损批改与零 Python 原生生成 `.pptx` 的 AI Agent 引擎**
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./assets/wordmark_dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="./assets/wordmark.svg" />
+    <img src="./assets/wordmark.svg" alt="re-ppt-master" width="340" />
+  </picture>
+</h1>
 
 [![CI](https://img.shields.io/github/actions/workflow/status/eljcf/re-ppt-master/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/eljcf/re-ppt-master/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/eljcf/re-ppt-master?style=flat-square&color=EA580C&label=Release)](https://github.com/eljcf/re-ppt-master/releases)
 [![Node.js 20+](https://img.shields.io/badge/Node.js-20%2B-334155?style=flat-square&logo=nodedotjs&logoColor=white)](https://nodejs.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-10B981?style=flat-square)](./LICENSE)
 
+**无损批改与零 Python 原生生成 `.pptx` 的 AI Agent 引擎**
+
 **简体中文** | [English](./README_EN.md)
 
-[核心差异](#核心差异) · [安装](#安装) · [快速开始](#快速开始) · [实测数据](#实测数据) · [兼容性与安全](#兼容性与安全) · [文档](#文档)
+[安装](#安装) · [核心差异](#核心差异) · [快速开始](#快速开始) · [实测数据](#实测数据) · [兼容性与安全](#兼容性与安全) · [文档](#文档)
 
 </div>
 
@@ -24,30 +28,6 @@
     <img src="./docs/assets/architecture_zh.svg" alt="re-ppt-master 双轨架构：存量 .pptx 经 inspect_deck 进入 Track A execute_script 无损批改，生成需求直接进入 Track B build_deck 零 Python 编译，共用 Worker + QuickJS-ng WASM 沙箱并原子提交输出合规 .pptx" width="100%" />
   </picture>
 </p>
-
-## 核心差异
-
-传统 AI 演示稿工具常依赖 `pptx → svg → pptx` 损耗式转换、逐页临时文件与 Python 环境，容易破坏 SmartArt、母版或触发 PowerPoint 修复弹窗。`re-ppt-master` 基于 [hugohe3/ppt-master](https://github.com/hugohe3/ppt-master) 的视觉规范与模板体系进行底层重构，改用 **PTC（程序化工具调用）+ 沙箱化 `SlidesApp` 脚本引擎**，将感知、编辑、生成与校验收敛为单次闭环。
-
-| 维度 | 上游 `ppt-master` | `re-ppt-master` |
-| :--- | :--- | :--- |
-| **执行范式** | 逐页生成 SVG + 多轮文件读写 | 单段内联 JS 批处理（`stdin` / `-e`），零临时脚本 |
-| **存量编辑** | `pptx → svg → pptx` 往返重绘 | 直操内存 OOXML DOM；未改页与 SmartArt 字节级无损 |
-| **运行时依赖** | Python + `python-pptx` / `XlsxWriter` 等 | 纯 TypeScript（`NativeTsSvgCompiler`），默认零 Python |
-| **Agent 上下文** | 多份规范文档全量注入 | 114 行精简 `SKILL.md` + 离线 TS AST `doc` 检索 |
-| **交付形态** | Skill + 脚本工具集 | 同一内核同时提供 CLI、5 工具 MCP Server 与 Agent 插件 |
-
-## 五个核心工具
-
-MCP Server 遵循 Code Mode 范式，仅暴露严格 5 个元工具，与 CLI 子命令一一对应：
-
-| 职责 | MCP 元工具 | CLI 子命令 | 说明 |
-| :--- | :--- | :--- | :--- |
-| **感知** | `inspect_deck` | `re-ppt inspect` | 零框线、2 空格缩进的紧凑 `SlideTree`（全局 `pt` 坐标、展开 `GROUP`、按页/字段切片） |
-| **编辑** | `execute_script` | `re-ppt exec` | 沙箱内单段 JS 批改文本、样式、图片、表格与连接线，默认原子提交 |
-| **生成** | `build_deck` | `re-ppt build` | 纯 TS 编译模板、原生图表（内嵌 `.xlsx`）、表格、OMML 公式与转场 |
-| **检索** | `search_api` | `re-ppt doc` | 构建期 TS AST 离线检索（预热 `< 1 ms` / 冷查询 `~10 ms`），含误猜纠偏 |
-| **兜底** | `fallback_op` | `re-ppt fallback` | 原生无损处理 `morph` 转场、图表 `.xlsx` 热更新、SmartArt、媒体与预览导出 |
 
 ## 安装
 
@@ -97,6 +77,30 @@ MCP Server 遵循 Code Mode 范式，仅暴露严格 5 个元工具，与 CLI �
 ```
 
 </details>
+
+## 核心差异
+
+传统 AI 演示稿工具常依赖 `pptx → svg → pptx` 损耗式转换、逐页临时文件与 Python 环境，容易破坏 SmartArt、母版或触发 PowerPoint 修复弹窗。`re-ppt-master` 基于 [hugohe3/ppt-master](https://github.com/hugohe3/ppt-master) 的视觉规范与模板体系进行底层重构，改用 **PTC（程序化工具调用）+ 沙箱化 `SlidesApp` 脚本引擎**，将感知、编辑、生成与校验收敛为单次闭环。
+
+| 维度 | 上游 `ppt-master` | `re-ppt-master` |
+| :--- | :--- | :--- |
+| **执行范式** | 逐页生成 SVG + 多轮文件读写 | 单段内联 JS 批处理（`stdin` / `-e`），零临时脚本 |
+| **存量编辑** | `pptx → svg → pptx` 往返重绘 | 直操内存 OOXML DOM；未改页与 SmartArt 字节级无损 |
+| **运行时依赖** | Python + `python-pptx` / `XlsxWriter` 等 | 纯 TypeScript（`NativeTsSvgCompiler`），默认零 Python |
+| **Agent 上下文** | 多份规范文档全量注入 | 114 行精简 `SKILL.md` + 离线 TS AST `doc` 检索 |
+| **交付形态** | Skill + 脚本工具集 | 同一内核同时提供 CLI、5 工具 MCP Server 与 Agent 插件 |
+
+## 五个核心工具
+
+MCP Server 遵循 Code Mode 范式，仅暴露严格 5 个元工具，与 CLI 子命令一一对应：
+
+| 职责 | MCP 元工具 | CLI 子命令 | 说明 |
+| :--- | :--- | :--- | :--- |
+| **感知** | `inspect_deck` | `re-ppt inspect` | 零框线、2 空格缩进的紧凑 `SlideTree`（全局 `pt` 坐标、展开 `GROUP`、按页/字段切片） |
+| **编辑** | `execute_script` | `re-ppt exec` | 沙箱内单段 JS 批改文本、样式、图片、表格与连接线，默认原子提交 |
+| **生成** | `build_deck` | `re-ppt build` | 纯 TS 编译模板、原生图表（内嵌 `.xlsx`）、表格、OMML 公式与转场 |
+| **检索** | `search_api` | `re-ppt doc` | 构建期 TS AST 离线检索（预热 `< 1 ms` / 冷查询 `~10 ms`），含误猜纠偏 |
+| **兜底** | `fallback_op` | `re-ppt fallback` | 原生无损处理 `morph` 转场、图表 `.xlsx` 热更新、SmartArt、媒体与预览导出 |
 
 ## 快速开始
 

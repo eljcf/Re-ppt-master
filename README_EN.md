@@ -1,19 +1,23 @@
 <div align="center">
 
-<img src="./assets/logo.svg" alt="re-ppt-master logo" width="64" height="64" />
-
-# re-ppt-master
-
-**Lossless `.pptx` editing and zero-Python native generation for AI agents**
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./assets/wordmark_dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="./assets/wordmark.svg" />
+    <img src="./assets/wordmark.svg" alt="re-ppt-master" width="340" />
+  </picture>
+</h1>
 
 [![CI](https://img.shields.io/github/actions/workflow/status/eljcf/re-ppt-master/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/eljcf/re-ppt-master/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/eljcf/re-ppt-master?style=flat-square&color=EA580C&label=Release)](https://github.com/eljcf/re-ppt-master/releases)
 [![Node.js 20+](https://img.shields.io/badge/Node.js-20%2B-334155?style=flat-square&logo=nodedotjs&logoColor=white)](https://nodejs.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-10B981?style=flat-square)](./LICENSE)
 
+**Lossless `.pptx` editing and zero-Python native generation for AI agents**
+
 [简体中文](./README.md) | **English**
 
-[Why re-ppt-master](#why-re-ppt-master) · [Install](#installation) · [Quick start](#quick-start) · [Benchmarks](#benchmarks) · [Compatibility & security](#compatibility--security) · [Docs](#documentation)
+[Install](#installation) · [Why re-ppt-master](#why-re-ppt-master) · [Quick start](#quick-start) · [Benchmarks](#benchmarks) · [Compatibility & security](#compatibility--security) · [Docs](#documentation)
 
 </div>
 
@@ -24,30 +28,6 @@
     <img src="./docs/assets/architecture_en.svg" alt="re-ppt-master two-track architecture: existing .pptx decks flow through inspect_deck into Track A execute_script for lossless editing, new decks flow into Track B build_deck for zero-Python compilation inside a shared Worker + QuickJS-ng WASM sandbox, committing atomically to a clean .pptx" width="100%" />
   </picture>
 </p>
-
-## Why re-ppt-master
-
-Conventional AI slide workflows rely on lossy `pptx → svg → pptx` round-trips, per-slide temp files, and Python toolchains—often breaking SmartArt, slide masters, or triggering PowerPoint repair prompts. `re-ppt-master` preserves the visual design specs and template taxonomy of [hugohe3/ppt-master](https://github.com/hugohe3/ppt-master), while replacing the execution layer with **PTC (Programmatic Tool Calling) and a sandboxed `SlidesApp`-style script engine** that closes inspection, mutation, compilation, and verification in one pass.
-
-| Dimension | Upstream `ppt-master` | `re-ppt-master` |
-| :--- | :--- | :--- |
-| **Execution model** | Per-slide SVG files + multi-turn I/O | Single inline JS script (`stdin` / `-e`), 0 temp files |
-| **Existing deck edits** | `pptx → svg → pptx` re-serialization | In-memory OOXML DOM; untouched slides & SmartArt byte-exact |
-| **Runtime stack** | Python + `python-pptx` / `XlsxWriter` | Pure TypeScript (`NativeTsSvgCompiler`), zero Python by default |
-| **Agent context** | Large multi-file prompt injection | 114-line `SKILL.md` + offline TS AST `doc` search |
-| **Delivery** | Skill + script bundle | Unified engine exposed as CLI, 5-tool MCP server & Agent plugin |
-
-## Core tool surface
-
-The MCP server follows the Code Mode pattern, exposing strictly 5 meta-tools mapped 1:1 to CLI commands:
-
-| Job | MCP Meta-Tool | CLI Command | Summary |
-| :--- | :--- | :--- | :--- |
-| **Perceive** | `inspect_deck` | `re-ppt inspect` | Compact 2-space `SlideTree` (no box-drawing chars, global `pt` coords, `GROUP` expansion, page/field slicing) |
-| **Edit losslessly** | `execute_script` | `re-ppt exec` | Run a single sandboxed JS script to batch-edit text, styles, images, tables & connectors with atomic commit |
-| **Build natively** | `build_deck` | `re-ppt build` | Pure TS compilation of templates, native charts (with embedded `.xlsx`), tables, OMML formulas & transitions |
-| **Lookup offline** | `search_api` | `re-ppt doc` | Build-time TS AST API search (`< 1 ms` warm / `~10 ms` cold) with common misguess correction |
-| **Escape hatch** | `fallback_op` | `re-ppt fallback` | Lossless native ops for `morph` transitions, chart `.xlsx` hot updates, SmartArt text edits, media & previews |
 
 ## Installation
 
@@ -97,6 +77,30 @@ Check my locally installed re-ppt-master version (re-ppt --version or plugin.jso
 ```
 
 </details>
+
+## Why re-ppt-master
+
+Conventional AI slide workflows rely on lossy `pptx → svg → pptx` round-trips, per-slide temp files, and Python toolchains—often breaking SmartArt, slide masters, or triggering PowerPoint repair prompts. `re-ppt-master` preserves the visual design specs and template taxonomy of [hugohe3/ppt-master](https://github.com/hugohe3/ppt-master), while replacing the execution layer with **PTC (Programmatic Tool Calling) and a sandboxed `SlidesApp`-style script engine** that closes inspection, mutation, compilation, and verification in one pass.
+
+| Dimension | Upstream `ppt-master` | `re-ppt-master` |
+| :--- | :--- | :--- |
+| **Execution model** | Per-slide SVG files + multi-turn I/O | Single inline JS script (`stdin` / `-e`), 0 temp files |
+| **Existing deck edits** | `pptx → svg → pptx` re-serialization | In-memory OOXML DOM; untouched slides & SmartArt byte-exact |
+| **Runtime stack** | Python + `python-pptx` / `XlsxWriter` | Pure TypeScript (`NativeTsSvgCompiler`), zero Python by default |
+| **Agent context** | Large multi-file prompt injection | 114-line `SKILL.md` + offline TS AST `doc` search |
+| **Delivery** | Skill + script bundle | Unified engine exposed as CLI, 5-tool MCP server & Agent plugin |
+
+## Core tool surface
+
+The MCP server follows the Code Mode pattern, exposing strictly 5 meta-tools mapped 1:1 to CLI commands:
+
+| Job | MCP Meta-Tool | CLI Command | Summary |
+| :--- | :--- | :--- | :--- |
+| **Perceive** | `inspect_deck` | `re-ppt inspect` | Compact 2-space `SlideTree` (no box-drawing chars, global `pt` coords, `GROUP` expansion, page/field slicing) |
+| **Edit losslessly** | `execute_script` | `re-ppt exec` | Run a single sandboxed JS script to batch-edit text, styles, images, tables & connectors with atomic commit |
+| **Build natively** | `build_deck` | `re-ppt build` | Pure TS compilation of templates, native charts (with embedded `.xlsx`), tables, OMML formulas & transitions |
+| **Lookup offline** | `search_api` | `re-ppt doc` | Build-time TS AST API search (`< 1 ms` warm / `~10 ms` cold) with common misguess correction |
+| **Escape hatch** | `fallback_op` | `re-ppt fallback` | Lossless native ops for `morph` transitions, chart `.xlsx` hot updates, SmartArt text edits, media & previews |
 
 ## Quick start
 
