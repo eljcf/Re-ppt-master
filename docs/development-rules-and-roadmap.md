@@ -158,7 +158,7 @@ flowchart LR
 
 ## 4. 分阶段重构实施方案（Phase 0 ~ Phase 4 垂直切片路线图）
 
-> **当前整体状态**：Phase 0–4 代码实现与 138 项单测/集成用例门禁（原 137 项 + `notesMaster` 独立主题回归 1 项）已完成，待 npm 正式发布与部分外部环境实测（其余 4 个 Agent / 真实 PowerPoint 全量 / LibreOffice CI 首次运行）。
+> **当前整体状态**：Phase 0–4 代码实现、138 项单测/集成用例门禁、macOS Microsoft PowerPoint `16.110.2` 零弹窗实开、Ubuntu GitHub Actions LibreOffice 无头渲染门禁及 5 平台直连 GitHub 插件封装（零 npm）均已完成；剩余外部环境待测项仅为其余 4 个 Agent（Antigravity / Codex / Cursor / Windsurf）实机联调与上游真实 LLM 对照。
 
 ```mermaid
 flowchart TD
@@ -208,7 +208,7 @@ flowchart TD
   - **Slice 4C**：纯 TS 移植 22 种原生图表 XML 生成器与轻量内嵌 `.xlsx` 写入器（卸载 `XlsxWriter` / `openpyxl`）；
   - **Slice 4D**：接入按需懒加载的 `pathkit-wasm` 与 `harfbuzzjs` WASM 模块替换 `skia-pathops` / `uharfbuzz`，纯 TS 收敛 `svg_quality` 排版碰撞/对比度校验规则。
 - **准出门禁**：全量模板与评测集通过双引擎 Differential Gate（OPC 完整性 100%、原生可编辑对象不降级、渲染图像 **SSIM ≥ 0.99**），发布零 Python 运行时依赖的单 `npx @re-ppt-master/mcp-server` / `@re-ppt-master/cli` 正式版。
-- **当前状态说明**：Slice 4A–4D 纯 TS 实现与双引擎 Differential Gate（OPC 100%、确定性 `SlideTree` 栅格 SSIM **0.9930**，非 LibreOffice/PowerPoint/Keynote 像素渲染）已完成，`pathkit-wasm`（`"*"`）与 `harfbuzzjs`（`"*"`）以 `@re-ppt-master/compiler-svg` 的可选 `peerDependencies` 声明（`peerDependenciesMeta.*.optional: true`，默认纯 TS 零 WASM 下载）；`0.1.0` 发布包配置（含 `LICENSE`/`NOTICE` 随包打包）与 CI/Release 工作流（`.github/workflows/ci.yml` 的 `verify-libreoffice-render` 及 `.github/workflows/release.yml`）已就绪，待 npm 正式发布、LibreOffice CI 首次运行及真实 PowerPoint 全量抽检。
+- **当前状态说明**：Slice 4A–4D 纯 TS 实现与双引擎 Differential Gate（OPC 100%、确定性 `SlideTree` 栅格 SSIM **0.9930**）已完成，`pathkit-wasm`（`"*"`）与 `harfbuzzjs`（`"*"`）以 `@re-ppt-master/compiler-svg` 的可选 `peerDependencies` 声明（默认纯 TS 零 WASM 下载）；采用**零 npm 直连 GitHub 多平台插件分发**（Antigravity / `dsh` / Claude Code / Codex / Cursor，首次启动由 `scripts/bootstrap-run.mjs` 自动安装构建）与 `.github/workflows/release.yml` GitHub Release 自动发布，Ubuntu CI `verify-libreoffice-render` 已实测通过。
 
 ---
 
