@@ -1,0 +1,20 @@
+{
+  "name": "re-ppt-master",
+  "version": "0.1.0",
+  "description": "Zero-Python native .pptx generation and lossless batch editing via SlideTree + SlidesApp scripts; opens cleanly in PowerPoint and LibreOffice.",
+  "author": {
+    "name": "eljcf",
+    "url": "https://github.com/eljcf"
+  },
+  "homepage": "https://github.com/eljcf/re-ppt-master",
+  "repository": "https://github.com/eljcf/re-ppt-master",
+  "license": "MIT",
+  "keywords": [
+    "pptx",
+    "powerpoint",
+    "ooxml",
+    "slides",
+    "mcp",
+    "ptc"
+  ]
+}

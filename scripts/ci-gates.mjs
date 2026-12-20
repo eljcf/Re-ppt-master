@@ -17,6 +17,37 @@ function readJson(relPath) {
   return JSON.parse(readFileSync(join(ROOT_DIR, relPath), 'utf8'));
 }
 
+function githubSlug(heading) {
+  const cleaned = heading
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .replace(/[`*_~]/g, '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s-]/gu, '')
+    .replace(/ /g, '-');
+  return cleaned;
+}
+
+function extractMarkdownAnchors(markdownText) {
+  const anchors = new Set();
+  const counts = new Map();
+  let inCodeFence = false;
+  for (const line of markdownText.split(/\r?\n/)) {
+    if (/^\s*```/.test(line)) {
+      inCodeFence = !inCodeFence;
+      continue;
+    }
+    if (inCodeFence) continue;
+    const m = /^#{1,6}\s+(.+?)\s*$/.exec(line);
+    if (!m?.[1]) continue;
+    const base = githubSlug(m[1]);
+    const n = counts.get(base) ?? 0;
+    counts.set(base, n + 1);
+    anchors.add(n === 0 ? base : `${base}-${n}`);
+  }
+  return anchors;
+}
+
 // 1. SKILL.md <= 120 lines
 const skillPath = join(ROOT_DIR, 'skills/re-ppt-master/SKILL.md');
 const skillLines = readFileSync(skillPath, 'utf8').trimEnd().split(/\r?\n/).length;
@@ -61,6 +92,10 @@ const ALLOWED_WORKSPACE_DEPS = {
   'mcp-server': ['@re-ppt-master/doc-index', '@re-ppt-master/runtime', '@re-ppt-master/slidetree'],
 };
 
+const rootPkg = readJson('package.json');
+const expectedVersion = rootPkg.version;
+assertGate(Boolean(expectedVersion), 'Root package.json missing version.');
+
 for (const [pkgDir, allowed] of Object.entries(ALLOWED_WORKSPACE_DEPS)) {
   const pkg = readJson(`packages/${pkgDir}/package.json`);
   const wsDeps = Object.keys(pkg.dependencies ?? {}).filter((d) => d.startsWith('@re-ppt-master/'));
@@ -71,8 +106,8 @@ for (const [pkgDir, allowed] of Object.entries(ALLOWED_WORKSPACE_DEPS)) {
     );
   }
   assertGate(
-    pkg.publishConfig?.access === 'public',
-    `packages/${pkgDir}/package.json missing publishConfig.access = "public".`,
+    pkg.version === expectedVersion,
+    `packages/${pkgDir}/package.json version "${pkg.version}" !== root "${expectedVersion}".`,
   );
   assertGate(
     Boolean(pkg.repository?.url && pkg.repository?.directory === `packages/${pkgDir}`),
@@ -81,7 +116,7 @@ for (const [pkgDir, allowed] of Object.entries(ALLOWED_WORKSPACE_DEPS)) {
 }
 console.log('[gate] Four-layer dependency whitelist & package metadata: OK');
 
-// 4. @re-ppt-master/mcp-server strictly 5 meta-tools (module + real stdio check)
+// 4. @re-ppt-master/mcp-server strictly 5 meta-tools (module + real stdio + bootstrap-run check)
 const mcpMod = await import(pathToFileURL(join(ROOT_DIR, 'packages/mcp-server/dist/index.js')).href);
 assertGate(
   mcpMod.MCP_META_TOOLS.length === 5,
@@ -89,26 +124,44 @@ assertGate(
 );
 const mcpBin = join(ROOT_DIR, 'packages/mcp-server/dist/bin.js');
 const cliBin = join(ROOT_DIR, 'packages/cli/dist/bin.js');
-assertGate((statSync(cliBin).mode & 0o111) !== 0, 'packages/cli/dist/bin.js is not executable.');
-assertGate((statSync(mcpBin).mode & 0o111) !== 0, 'packages/mcp-server/dist/bin.js is not executable.');
+const bootstrapBin = join(ROOT_DIR, 'scripts/bootstrap-run.mjs');
+const skillCliBin = join(ROOT_DIR, 'skills/re-ppt-master/scripts/re-ppt.mjs');
+for (const [label, binPath] of [
+  ['packages/cli/dist/bin.js', cliBin],
+  ['packages/mcp-server/dist/bin.js', mcpBin],
+  ['scripts/bootstrap-run.mjs', bootstrapBin],
+  ['skills/re-ppt-master/scripts/re-ppt.mjs', skillCliBin],
+]) {
+  assertGate(existsSync(binPath) && (statSync(binPath).mode & 0o111) !== 0, `${label} is missing or not executable.`);
+}
 
-const stdioOut = execFileSync(process.execPath, [mcpBin], {
-  input:
-    JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} }) +
-    '\n' +
-    JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list' }) +
-    '\n',
+const mcpHandshakeInput =
+  JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} }) +
+  '\n' +
+  JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list' }) +
+  '\n';
+
+const zeroPythonEnv = {
+  ...process.env,
+  REPPT_PYTHON_BIN: '/nonexistent/python-disabled',
+  REPPT_UPSTREAM_DIR: '/nonexistent/upstream-disabled',
+};
+
+const stdioOut = execFileSync(process.execPath, [bootstrapBin, 'mcp'], {
+  input: mcpHandshakeInput,
   encoding: 'utf8',
-  env: {
-    ...process.env,
-    REPPT_PYTHON_BIN: '/nonexistent/python-disabled',
-    REPPT_UPSTREAM_DIR: '/nonexistent/upstream-disabled',
-  },
+  env: zeroPythonEnv,
 });
 const stdioLines = stdioOut.trim().split('\n').map((l) => JSON.parse(l));
 const toolsCount = stdioLines[1]?.result?.tools?.length ?? 0;
-assertGate(toolsCount === 5, `MCP stdio tools/list must return 5 tools; got ${toolsCount}.`);
-console.log(`[gate] MCP Server strict meta-tools: ${toolsCount} (executable bins OK)`);
+assertGate(toolsCount === 5, `MCP stdio (via bootstrap-run.mjs) tools/list must return 5 tools; got ${toolsCount}.`);
+
+const cliVer = execFileSync(process.execPath, [skillCliBin, '--version'], {
+  encoding: 'utf8',
+  env: zeroPythonEnv,
+}).trim();
+assertGate(cliVer === `re-ppt ${expectedVersion}`, `Skill CLI --version returned "${cliVer}", expected "re-ppt ${expectedVersion}".`);
+console.log(`[gate] MCP Server strict meta-tools: ${toolsCount} via bootstrap-run.mjs (CLI ${cliVer} OK)`);
 
 // 5. @re-ppt-master/doc-index AST freshness against packages/script-api/src
 const docMod = await import(pathToFileURL(join(ROOT_DIR, 'packages/doc-index/dist/index.js')).href);
@@ -139,76 +192,133 @@ for (const pkgDir of Object.keys(ALLOWED_WORKSPACE_DEPS)) {
 }
 console.log('[gate] Zero hardcoded local paths in dist/: OK');
 
-// 7. npm pack --dry-run across all 8 packages
-for (const pkgDir of Object.keys(ALLOWED_WORKSPACE_DEPS)) {
-  const cwd = join(ROOT_DIR, 'packages', pkgDir);
-  const rawJson = execFileSync('npm', ['pack', '--dry-run', '--json'], {
-    cwd,
-    encoding: 'utf8',
-  });
-  const parsed = JSON.parse(rawJson);
-  const info = Array.isArray(parsed) ? parsed[0] : parsed;
-  const files = (info?.files ?? []).map((f) => f.path);
-  assertGate(
-    files.some((p) => p === 'dist/index.js'),
-    `npm pack --dry-run for packages/${pkgDir} missing dist/index.js`,
-  );
-  assertGate(
-    files.includes('LICENSE'),
-    `npm pack --dry-run for packages/${pkgDir} missing LICENSE`,
-  );
-  assertGate(
-    files.includes('NOTICE'),
-    `npm pack --dry-run for packages/${pkgDir} missing NOTICE`,
-  );
-  if (pkgDir === 'compiler-svg') {
+// 7. Multi-platform Agent plugin manifests & visual assets (zero-npm GitHub distribution)
+const pluginManifestChecks = [
+  ['plugin.json', (j) => j.version],
+  ['.claude-plugin/plugin.json', (j) => j.version],
+  ['.claude-plugin/marketplace.json', (j) => j.plugins?.[0]?.version],
+  ['.codex-plugin/plugin.json', (j) => j.version],
+  ['.cursor-plugin/plugin.json', (j) => j.version],
+];
+for (const [relPath, getVer] of pluginManifestChecks) {
+  const full = join(ROOT_DIR, relPath);
+  assertGate(existsSync(full), `Missing plugin manifest: ${relPath}`);
+  if (existsSync(full)) {
+    const parsed = readJson(relPath);
     assertGate(
-      files.some((p) => p === 'assets/templates/brands/brands_index.json'),
-      'npm pack --dry-run for packages/compiler-svg missing bundled assets/templates/brands/brands_index.json',
+      getVer(parsed) === expectedVersion,
+      `${relPath} version "${getVer(parsed)}" !== root "${expectedVersion}".`,
     );
   }
-  if (pkgDir === 'cli' || pkgDir === 'mcp-server') {
-    assertGate(
-      files.some((p) => p === 'dist/bin.js'),
-      `npm pack --dry-run for packages/${pkgDir} missing dist/bin.js`,
-    );
-  }
-  console.log(
-    `[gate] npm pack --dry-run @re-ppt-master/${pkgDir}: ${files.length} files (${Math.round((info?.size ?? 0) / 1024)} KB gzip)`,
-  );
 }
+const requiredPluginFiles = [
+  'mcp_config.json',
+  '.mcp.json',
+  '.codex-plugin/mcp.json',
+  '.agents/plugins/marketplace.json',
+  '.cursor-plugin/mcp.json',
+  '.cursor-plugin/marketplace.json',
+  'cordis.patch.yml',
+  'locale/zh.json',
+  'locale/en.json',
+  'assets/logo.svg',
+  'docs/assets/architecture_zh.svg',
+  'docs/assets/architecture_en.svg',
+  'CHANGELOG.md',
+  'README_EN.md',
+];
+for (const relPath of requiredPluginFiles) {
+  const full = join(ROOT_DIR, relPath);
+  assertGate(existsSync(full), `Missing required plugin/distribution file: ${relPath}`);
+  if (existsSync(full) && relPath.endsWith('.json')) {
+    readJson(relPath); // throws if malformed JSON
+  }
+}
+assertGate(
+  existsSync(join(ROOT_DIR, 'packages/compiler-svg/assets/templates/brands/brands_index.json')),
+  'Missing synced templates in packages/compiler-svg/assets/templates/brands/brands_index.json',
+);
+console.log(`[gate] Multi-platform plugin manifests (v${expectedVersion}) & SVG assets: OK`);
 
-// 8. Optional WASM peerDependencies & release/render workflow gates
-const compilerPkg = readJson('packages/compiler-svg/package.json');
-for (const wasmPkg of ['pathkit-wasm', 'harfbuzzjs']) {
+// 8. Optional WASM peerDependencies, CI/Release workflows & Markdown link/anchor integrity
+const compilerSvgPkg = readJson('packages/compiler-svg/package.json');
+for (const optionalWasmPkg of ['pathkit-wasm', 'harfbuzzjs']) {
   assertGate(
-    !Object.prototype.hasOwnProperty.call(compilerPkg.dependencies ?? {}, wasmPkg),
-    `packages/compiler-svg/package.json must NOT list optional ${wasmPkg} in dependencies.`,
+    Boolean(compilerSvgPkg.peerDependencies?.[optionalWasmPkg]),
+    `packages/compiler-svg/package.json missing peerDependencies["${optionalWasmPkg}"].`,
   );
   assertGate(
-    Boolean(compilerPkg.peerDependencies?.[wasmPkg]),
-    `packages/compiler-svg/package.json missing peerDependencies["${wasmPkg}"].`,
+    compilerSvgPkg.peerDependenciesMeta?.[optionalWasmPkg]?.optional === true,
+    `packages/compiler-svg/package.json missing peerDependenciesMeta["${optionalWasmPkg}"].optional = true.`,
   );
   assertGate(
-    compilerPkg.peerDependenciesMeta?.[wasmPkg]?.optional === true,
-    `packages/compiler-svg/package.json must mark peerDependenciesMeta["${wasmPkg}"].optional = true.`,
-  );
-}
-for (const relFile of [
-  '.github/workflows/ci.yml',
-  '.github/workflows/release.yml',
-  'scripts/verify-libreoffice-render.mjs',
-]) {
-  assertGate(existsSync(join(ROOT_DIR, relFile)), `Missing required CI/release file: ${relFile}`);
-}
-const renderScriptPath = join(ROOT_DIR, 'scripts/verify-libreoffice-render.mjs');
-if (existsSync(renderScriptPath)) {
-  assertGate(
-    (statSync(renderScriptPath).mode & 0o111) !== 0,
-    'scripts/verify-libreoffice-render.mjs is not executable.',
+    !(optionalWasmPkg in (compilerSvgPkg.dependencies ?? {})),
+    `packages/compiler-svg/package.json must not list "${optionalWasmPkg}" in dependencies (keep pure-TS zero-WASM default).`,
   );
 }
-console.log('[gate] Optional WASM peerDependencies & CI/release workflows: OK');
+for (const workflowFile of ['.github/workflows/ci.yml', '.github/workflows/release.yml']) {
+  assertGate(existsSync(join(ROOT_DIR, workflowFile)), `Missing required workflow file: ${workflowFile}`);
+}
+const loVerifyScript = join(ROOT_DIR, 'scripts/verify-libreoffice-render.mjs');
+assertGate(
+  existsSync(loVerifyScript) && (statSync(loVerifyScript).mode & 0o111) !== 0,
+  'scripts/verify-libreoffice-render.mjs must exist and be executable.',
+);
+
+const mdFilesToValidate = [
+  'README.md',
+  'README_EN.md',
+  'CHANGELOG.md',
+  'docs/agent-integration.md',
+  'docs/architecture.md',
+  'docs/development-rules-and-roadmap.md',
+];
+const anchorCache = new Map();
+const linkRe = /(?:!?\[[^\]]*\]\(([^)]+)\)|(?:href|src)="([^"]+)")/g;
+for (const relMd of mdFilesToValidate) {
+  const fullMd = join(ROOT_DIR, relMd);
+  assertGate(existsSync(fullMd), `Missing markdown doc: ${relMd}`);
+  if (!existsSync(fullMd)) continue;
+  const text = readFileSync(fullMd, 'utf8');
+  anchorCache.set(fullMd, extractMarkdownAnchors(text));
+}
+for (const relMd of mdFilesToValidate) {
+  const fullMd = join(ROOT_DIR, relMd);
+  if (!existsSync(fullMd)) continue;
+  const text = readFileSync(fullMd, 'utf8');
+  let inCodeFence = false;
+  for (const line of text.split(/\r?\n/)) {
+    if (/^\s*```/.test(line)) {
+      inCodeFence = !inCodeFence;
+      continue;
+    }
+    if (inCodeFence) continue;
+    for (const match of line.matchAll(linkRe)) {
+      const rawTarget = (match[1] ?? match[2] ?? '').trim().split(/\s+/)[0] ?? '';
+      if (!rawTarget || /^(https?:|mailto:|#?$)/.test(rawTarget)) continue;
+      const hashIdx = rawTarget.indexOf('#');
+      const relTarget = hashIdx >= 0 ? rawTarget.slice(0, hashIdx) : rawTarget;
+      const fragment = hashIdx >= 0 ? rawTarget.slice(hashIdx + 1) : '';
+      const targetPath = relTarget ? resolve(dirname(fullMd), relTarget) : fullMd;
+      if (relTarget && !existsSync(targetPath)) {
+        assertGate(false, `Broken relative link in ${relMd}: ${rawTarget}`);
+        continue;
+      }
+      if (fragment && targetPath.endsWith('.md')) {
+        let anchors = anchorCache.get(targetPath);
+        if (!anchors) {
+          anchors = extractMarkdownAnchors(readFileSync(targetPath, 'utf8'));
+          anchorCache.set(targetPath, anchors);
+        }
+        assertGate(
+          anchors.has(fragment),
+          `Broken anchor in ${relMd}: ${rawTarget} (available: ${[...anchors].join(', ')})`,
+        );
+      }
+    }
+  }
+}
+console.log('[gate] Optional WASM peerDeps, CI/Release workflows & Markdown links/anchors: OK');
 
 if (failures.length > 0) {
   console.error('\nCI release gates FAILED:');
@@ -218,4 +328,4 @@ if (failures.length > 0) {
   process.exit(1);
 }
 
-console.log('\nAll CI architecture & packaging gates PASSED.');
+console.log('\nAll CI architecture, plugin manifest & doc gates PASSED.');

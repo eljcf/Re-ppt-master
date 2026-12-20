@@ -48,7 +48,7 @@ jobs:
       - name: Run zero-Python unit, integration, worker isolation & benchmark suite
         run: pnpm test
 
-      - name: Verify architecture, SKILL.md, script-api, MCP tools, doc-index AST & npm pack gates
+      - name: Verify architecture, plugin manifests, MCP tools, doc-index AST & doc links
         run: node scripts/ci-gates.mjs
 
   verify-libreoffice-render:

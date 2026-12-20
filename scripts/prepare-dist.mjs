@@ -12,6 +12,8 @@ const LEGAL_FILES = ['LICENSE', 'NOTICE'];
 const BIN_FILES = [
   join(PACKAGES_DIR, 'cli/dist/bin.js'),
   join(PACKAGES_DIR, 'mcp-server/dist/bin.js'),
+  join(ROOT_DIR, 'scripts/bootstrap-run.mjs'),
+  join(ROOT_DIR, 'skills/re-ppt-master/scripts/re-ppt.mjs'),
 ];
 
 const args = new Set(process.argv.slice(2));

@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "re-ppt-master": {
+      "command": "node",
+      "args": [
+        "scripts/bootstrap-run.mjs",
+        "mcp"
+      ],
+      "cwd": "."
+    }
+  }
+}

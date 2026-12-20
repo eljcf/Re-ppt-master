@@ -1,0 +1,16 @@
+{
+  "name": "re-ppt-master",
+  "owner": {
+    "name": "eljcf"
+  },
+  "metadata": {
+    "description": "Zero-Python native .pptx generation and lossless batch editing via SlideTree + SlidesApp scripts; opens cleanly in PowerPoint and LibreOffice."
+  },
+  "plugins": [
+    {
+      "name": "re-ppt-master",
+      "source": "./",
+      "description": "Zero-Python native .pptx generation and lossless batch editing via SlideTree + SlidesApp scripts; opens cleanly in PowerPoint and LibreOffice."
+    }
+  ]
+}

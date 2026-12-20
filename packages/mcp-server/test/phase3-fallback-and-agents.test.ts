@@ -262,10 +262,14 @@ describe('Phase 3: Complete fallback_op, stdio MCP Server & Multi-Agent zero-con
       const cfg = generateAgentMcpConfig(host);
       expect(cfg.content).toContain('re-ppt-master');
       if (cfg.format === 'json') {
-        const parsed = JSON.parse(cfg.content) as { mcpServers: Record<string, { command: string }> };
-        expect(parsed.mcpServers['re-ppt-master']?.command).toBe('npx');
+        const parsed = JSON.parse(cfg.content) as {
+          mcpServers: Record<string, { command: string; args: string[] }>;
+        };
+        expect(parsed.mcpServers['re-ppt-master']?.command).toBe('node');
+        expect(parsed.mcpServers['re-ppt-master']?.args).toContain('mcp');
       } else {
         expect(cfg.content).toContain('[mcp_servers."re-ppt-master"]');
+        expect(cfg.content).toContain('command = "node"');
       }
     }
 

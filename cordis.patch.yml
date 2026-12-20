@@ -1,0 +1,17 @@
+- insert:
+    - id: re-ppt-master-skill
+      name: '@deepseek-ai/dsh-skill-filesystem'
+      config:
+        providerName: re-ppt-master
+        includeDefaultRoots: false
+        bundledSkillDir: !!js process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('re-ppt-master/package.json')), 'skills')
+    - id: re-ppt-master-mcp
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: re-ppt-master
+        transport: stdio
+        command: node
+        args:
+          - !!js process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('re-ppt-master/package.json')), 'scripts', 'bootstrap-run.mjs')
+          - mcp
+        cwd: !!js process.cwd()

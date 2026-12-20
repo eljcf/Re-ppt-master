@@ -13,16 +13,16 @@ export interface AgentMcpConfigSnippet {
 }
 
 export interface AgentConfigOptions {
-  /** Command used to launch the stdio MCP server (defaults to `"npx"`). */
+  /** Command used to launch the stdio MCP server (defaults to `"node"`). */
   readonly command?: string;
-  /** Arguments passed to `command` (defaults to `["-y", "@re-ppt-master/mcp-server"]`). */
+  /** Arguments passed to `command` (defaults to `["/ABSOLUTE/PATH/TO/re-ppt-master/scripts/bootstrap-run.mjs", "mcp"]`). */
   readonly args?: readonly string[];
   /** Server registration name (defaults to `"re-ppt-master"`). */
   readonly serverName?: string;
 }
 
 /**
- * Generates zero-manual-wiring MCP server configuration snippets for the five major Coding Agents:
+ * Generates zero-npm MCP server configuration snippets for the five major Coding Agents:
  * Claude Code, OpenAI Codex CLI, Cursor, Google Antigravity, and Windsurf.
  */
 export function generateAgentMcpConfig(
@@ -30,8 +30,10 @@ export function generateAgentMcpConfig(
   options?: AgentConfigOptions,
 ): AgentMcpConfigSnippet {
   const serverName = options?.serverName ?? 're-ppt-master';
-  const command = options?.command ?? 'npx';
-  const args = options?.args ? [...options.args] : ['-y', '@re-ppt-master/mcp-server'];
+  const command = options?.command ?? 'node';
+  const args = options?.args
+    ? [...options.args]
+    : ['/ABSOLUTE/PATH/TO/re-ppt-master/scripts/bootstrap-run.mjs', 'mcp'];
 
   if (agent === 'codex') {
     const argsToml = args.map((a) => JSON.stringify(a)).join(', ');

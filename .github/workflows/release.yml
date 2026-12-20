@@ -6,23 +6,22 @@ on:
       - 'v*.*.*'
   workflow_dispatch:
     inputs:
-      dry_run:
-        description: 'Run pnpm publish with --dry-run (do not publish to npm)'
+      tag:
+        description: 'Existing v*.*.* tag to publish as a GitHub Release (leave empty for dry-run verification)'
         required: false
-        type: boolean
-        default: true
+        type: string
+        default: ''
 
 permissions:
-  contents: read
-  id-token: write
+  contents: write
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  publish:
-    name: Verify & Publish Workspace Packages
+  release:
+    name: Verify & Publish GitHub Release
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -32,6 +31,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
@@ -43,7 +44,6 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
-          registry-url: 'https://registry.npmjs.org'
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
@@ -54,13 +54,13 @@ jobs:
       - name: Build & bundle package assets
         run: pnpm build
 
-      - name: Run tests
+      - name: Run zero-Python test suite
         run: pnpm test
 
-      - name: Verify architecture, SKILL.md, script-api, MCP tools, doc-index AST & npm pack gates
+      - name: Verify architecture, plugin manifests, MCP tools, doc-index AST & doc links
         run: node scripts/ci-gates.mjs
 
-      - name: Verify package versions match git tag
+      - name: Verify package and plugin manifest versions match git tag
         if: startsWith(github.ref, 'refs/tags/v')
         run: |
           node --input-type=module - <<'EOF'
@@ -74,53 +74,46 @@ jobs:
             process.exit(1);
           }
 
+          const checks = [
+            ['package.json', JSON.parse(readFileSync('package.json', 'utf8')).version],
+            ['plugin.json', JSON.parse(readFileSync('plugin.json', 'utf8')).version],
+            ['.claude-plugin/plugin.json', JSON.parse(readFileSync('.claude-plugin/plugin.json', 'utf8')).version],
+            ['.claude-plugin/marketplace.json', JSON.parse(readFileSync('.claude-plugin/marketplace.json', 'utf8')).plugins?.[0]?.version],
+            ['.codex-plugin/plugin.json', JSON.parse(readFileSync('.codex-plugin/plugin.json', 'utf8')).version],
+            ['.cursor-plugin/plugin.json', JSON.parse(readFileSync('.cursor-plugin/plugin.json', 'utf8')).version],
+          ];
+
           const pkgDirs = readdirSync('packages', { withFileTypes: true })
             .filter((entry) => entry.isDirectory())
             .map((entry) => entry.name)
             .sort();
-
-          if (pkgDirs.length !== 8) {
-            console.error(`Expected 8 workspace packages, found ${pkgDirs.length}: ${pkgDirs.join(', ')}`);
-            process.exit(1);
-          }
-
-          const mismatches = [];
           for (const dir of pkgDirs) {
             const pkgPath = join('packages', dir, 'package.json');
-            const pkg = JSON.parse(readFileSync(pkgPath, 'utf8'));
-            if (pkg.version !== expected) {
-              mismatches.push(`${pkg.name} (${pkgPath}): ${pkg.version} !== ${expected}`);
-            }
+            checks.push([pkgPath, JSON.parse(readFileSync(pkgPath, 'utf8')).version]);
           }
 
-          const rootPkg = JSON.parse(readFileSync('package.json', 'utf8'));
-          if (rootPkg.version && rootPkg.version !== expected) {
-            mismatches.push(`${rootPkg.name} (package.json): ${rootPkg.version} !== ${expected}`);
-          }
-
+          const mismatches = checks.filter(([, ver]) => ver !== expected);
           if (mismatches.length > 0) {
-            console.error(`Package version mismatch for tag ${refName} (expected ${expected}):`);
-            for (const mismatch of mismatches) {
-              console.error(`  - ${mismatch}`);
+            console.error(`Version mismatch for tag ${refName} (expected ${expected}):`);
+            for (const [file, ver] of mismatches) {
+              console.error(`  - ${file}: ${ver} !== ${expected}`);
             }
             process.exit(1);
           }
 
-          console.log(`Verified all ${pkgDirs.length} workspace packages (and root) match tag ${refName} (${expected}).`);
+          console.log(`Verified root, 5 plugin manifests, and ${pkgDirs.length} packages match tag ${refName} (${expected}).`);
           EOF
 
-      - name: Publish workspace packages
+      - name: Create or update GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.tag != ''
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-          DRY_RUN: ${{ (github.event_name == 'workflow_dispatch' && inputs.dry_run != false) && 'true' || 'false' }}
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || inputs.tag }}
         run: |
-          if [ "$DRY_RUN" = "true" ]; then
-            echo "Running manual release dry-run (no packages will be published to npm)."
-            pnpm -r publish --access public --no-git-checks --dry-run
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            echo "GitHub Release $RELEASE_TAG already exists; skipping creation."
           else
-            if [ -z "${NODE_AUTH_TOKEN:-}" ] || [ "${NODE_AUTH_TOKEN}" = "XXXXX-XXXXX-XXXXX-XXXXX" ]; then
-              echo "::error::Cannot publish to npm without NPM_TOKEN secret. Set secrets.NPM_TOKEN in repository settings, or trigger workflow_dispatch with dry_run=true."
-              exit 1
-            fi
-            pnpm -r publish --access public --no-git-checks
+            gh release create "$RELEASE_TAG" \
+              --title "$RELEASE_TAG" \
+              --generate-notes
           fi

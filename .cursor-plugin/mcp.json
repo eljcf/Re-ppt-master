@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "re-ppt-master": {
+      "type": "stdio",
+      "command": "node",
+      "args": [
+        "${CURSOR_PLUGIN_ROOT}/scripts/bootstrap-run.mjs",
+        "mcp"
+      ],
+      "cwd": "${CURSOR_PLUGIN_ROOT}"
+    }
+  }
+}

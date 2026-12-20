@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Re-PPT Master",
+    "description": "Losslessly batch-edit existing .pptx decks or generate native .pptx with zero Python; opens cleanly in PowerPoint and LibreOffice."
+  }
+}

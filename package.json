@@ -2,11 +2,29 @@
   "name": "re-ppt-master",
   "version": "0.1.0",
   "private": true,
-  "description": "PTC + Slide Script (SlidesApp) native PPTX generation & lossless editing engine, CLI, MCP Server, and Agent Skill",
+  "description": "Zero-Python native .pptx generation and lossless batch editing via SlideTree + SlidesApp scripts; opens cleanly in PowerPoint and LibreOffice.",
+  "icon": "./assets/logo.svg",
   "license": "MIT",
+  "author": "eljcf",
+  "homepage": "https://github.com/eljcf/re-ppt-master",
   "repository": {
     "type": "git",
     "url": "https://github.com/eljcf/re-ppt-master.git"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "agent-skill",
+    "mcp",
+    "pptx",
+    "powerpoint",
+    "ooxml"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
   },
   "type": "module",
   "engines": {

@@ -1,0 +1,17 @@
+{
+  "name": "re-ppt-master",
+  "displayName": "Re-PPT Master",
+  "version": "0.1.0",
+  "description": "Zero-Python native .pptx generation and lossless batch editing via SlideTree + SlidesApp scripts; opens cleanly in PowerPoint and LibreOffice.",
+  "logo": "assets/logo.svg",
+  "author": {
+    "name": "eljcf",
+    "url": "https://github.com/eljcf"
+  },
+  "repository": "https://github.com/eljcf/re-ppt-master",
+  "suggestedPrompts": [
+    "Inspect this .pptx and summarize every slide's structure, shapes, tables, and charts",
+    "Batch edit this .pptx in place: replace 2025 Q4 with 2026 Q1 on slides 1-10 and unify heading styles, keeping untouched slides and SmartArt byte-identical",
+    "Build a 5-slide executive .pptx deck using the anthropic brand with KPI cards, an editable clustered column chart, and a native OMML formula"
+  ]
+}

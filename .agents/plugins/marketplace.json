@@ -1,0 +1,20 @@
+{
+  "name": "re-ppt-master",
+  "interface": {
+    "displayName": "Re-PPT Master"
+  },
+  "plugins": [
+    {
+      "name": "re-ppt-master",
+      "source": {
+        "source": "local",
+        "path": "./"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}
