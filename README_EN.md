@@ -17,7 +17,7 @@
 
 [简体中文](./README.md) | **English**
 
-[Install](#installation) · [Why re-ppt-master](#why-re-ppt-master) · [Quick start](#quick-start) · [Benchmarks](#benchmarks) · [Compatibility & security](#compatibility--security) · [Docs](#documentation)
+[Install](#installation) · [Showcase](#showcase) · [Why re-ppt-master](#why-re-ppt-master) · [Quick start](#quick-start) · [Benchmarks](#benchmarks) · [Compatibility & security](#compatibility--security) · [Docs](#documentation)
 
 </div>
 
@@ -77,6 +77,24 @@ Check my locally installed re-ppt-master version (re-ppt --version or plugin.jso
 ```
 
 </details>
+
+## Showcase
+
+### *The Future of Humanity (2026–2100)* — 16-Slide Native Editable Deck
+
+Generated end-to-end with zero Python by an AI agent calling `re-ppt-master` MCP tools (`build_deck` plus two targeted `execute_script` z-order passes). Synthesizes 10 distinct presentation design styles (Swiss Grid, Bloomberg Dark Data Journalism, Glassmorphism, Minimal Architecture, Morph Space, and Dark Minimalism) and verified slide-by-slide via macOS Microsoft PowerPoint with **zero repair dialogs and zero overlaps**.
+
+- **Download**: [`examples/the-future-of-humanity/人类的未来_The_Future_of_Humanity.pptx`](./examples/the-future-of-humanity/人类的未来_The_Future_of_Humanity.pptx) (`3.23 MB` · `16 slides` · `16:9`)
+- **Native OOXML depth**: `5` editable charts backed by embedded Excel `.xlsx` workbooks (slides 5/6/7/9/11) · `1` native Office Math (OMML) equation (slide 12 Kardashev Scale) · `1` styled native 4×5 roadmap table (slide 14) · `morph` transitions across the deck · `16` speaker notes
+- **Verified sources & public-domain imagery**: Statistics sourced from Stanford HAI *2026 AI Index Report*, WEF *Future of Jobs 2025*, IEA 2026, FIA *2026 Global Fusion Report*, UN *WPP 2024*, and NASA Ames / NowSky (2026); NASA public-domain photography (`ISS023E057948`, `Black Marble`, `PIA17172`, `JWST Carina Nebula`)
+
+<p align="center">
+  <img src="./examples/the-future-of-humanity/preview_overview.png" alt="16-slide overview of The Future of Humanity rendered by Microsoft PowerPoint" width="100%" />
+</p>
+
+| Cover · ISS Sunrise Limb (Slide 1) | Native Excel Chart (Slide 5) | Native OMML Equation · JWST (Slide 12) |
+| :---: | :---: | :---: |
+| <img src="./examples/the-future-of-humanity/slide_01_cover.png" alt="Slide 1 cover" width="100%" /> | <img src="./examples/the-future-of-humanity/slide_05_chart.png" alt="Slide 5 native chart" width="100%" /> | <img src="./examples/the-future-of-humanity/slide_12_omml.png" alt="Slide 12 native OMML formula" width="100%" /> |
 
 ## Why re-ppt-master
 

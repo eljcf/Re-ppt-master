@@ -17,7 +17,7 @@
 
 **简体中文** | [English](./README_EN.md)
 
-[安装](#安装) · [核心差异](#核心差异) · [快速开始](#快速开始) · [实测数据](#实测数据) · [兼容性与安全](#兼容性与安全) · [文档](#文档)
+[安装](#安装) · [实例](#实例) · [核心差异](#核心差异) · [快速开始](#快速开始) · [实测数据](#实测数据) · [兼容性与安全](#兼容性与安全) · [文档](#文档)
 
 </div>
 
@@ -77,6 +77,24 @@
 ```
 
 </details>
+
+## 实例
+
+### 《人类的未来 · 2026–2100》— 16 页全原生可编辑演示文稿
+
+一份由 AI Agent 仅通过 `re-ppt-master` MCP 工具（`build_deck` + 2 次极简 `execute_script` 图层精修）零 Python 直接生成的综合实例：融合瑞士网格、彭博暗黑数据新闻、毛玻璃顶帽卡、极简建筑灰阶与太空极简等 10 种风格语言，经 macOS Microsoft PowerPoint 逐页导出实测 **零弹窗、零重叠**。
+
+- **直接下载**：[`examples/the-future-of-humanity/人类的未来_The_Future_of_Humanity.pptx`](./examples/the-future-of-humanity/人类的未来_The_Future_of_Humanity.pptx)（`3.23 MB` · `16 页` · `16:9`）
+- **原生对象构成**：`5` 张带内嵌 Excel `.xlsx` 的可编辑原生图表（P05/P06/P07/P09/P11）· `1` 处原生 Office Math 公式（P12 卡尔达肖夫指数）· `1` 张原生样式化 4×5 路线图表格（P14）· 全稿 `morph` 平滑转场 · `16` 页完整中文演讲者备注
+- **真实数据与影像**：统计数据核实自 Stanford HAI《2026 AI Index Report》、WEF《Future of Jobs 2025》、IEA 2026、FIA《2026 Global Fusion Report》、UN《WPP 2024》及 NASA Ames / NowSky（2026）；影像取自 NASA 公共领域实拍（`ISS023E057948` / `Black Marble` / `PIA17172` / `JWST Carina Nebula`）
+
+<p align="center">
+  <img src="./examples/the-future-of-humanity/preview_overview.png" alt="《人类的未来 · 2026–2100》16 页渲染总览（Microsoft PowerPoint 导出）" width="100%" />
+</p>
+
+| 封面 · 地球黎明地平线（P01） | 原生 Excel 图表（P05） | 原生 OMML 公式 · 宇宙悬崖（P12） |
+| :---: | :---: | :---: |
+| <img src="./examples/the-future-of-humanity/slide_01_cover.png" alt="P01 封面" width="100%" /> | <img src="./examples/the-future-of-humanity/slide_05_chart.png" alt="P05 原生 Excel 图表" width="100%" /> | <img src="./examples/the-future-of-humanity/slide_12_omml.png" alt="P12 原生 OMML 公式" width="100%" /> |
 
 ## 核心差异
 

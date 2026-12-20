@@ -20,6 +20,8 @@ re-ppt-master/
 ├── cordis.patch.yml / locale/        # DeepSeek Harness (dsh) 插件清单与中英本地化
 ├── assets/
 │   └── logo.svg                      # 仓库与多平台插件统一 SVG Logo
+├── examples/
+│   └── the-future-of-humanity/       # 实产 16 页实例 .pptx 及 PowerPoint 渲染预览图（README 展示）
 ├── .github/
 │   └── workflows/
 │       ├── ci.yml                    # 零 Python CI（verify-zero-python + Ubuntu verify-libreoffice-render）
