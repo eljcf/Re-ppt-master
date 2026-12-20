@@ -1,78 +1,72 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="960" height="282" viewBox="0 0 960 282" fill="none" role="img" aria-label="Real Claude Code end-to-end benchmarks comparing baseline versus optimized SKILL.md across wall-clock time, MCP calls, and total input tokens">
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="232" viewBox="0 0 960 232" fill="none" role="img" aria-label="Real Claude Code end-to-end benchmarks comparing baseline versus optimized SKILL.md across wall-clock time, MCP calls, and total input tokens">
   <defs>
     <style>
       .f { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
       .m { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-variant-numeric: tabular-nums; }
     </style>
   </defs>
-  <rect x="0.5" y="0.5" width="959" height="281" rx="16" fill="#0D1117" stroke="#30363D"/>
 
-  <!-- Header -->
-  <text x="28" y="34" class="f" font-size="15.5" font-weight="700" fill="#F0F6FC">Real Claude Code End-to-End Benchmarks</text>
-  <text x="28" y="54" class="f" font-size="11.2" fill="#8B949E">Same-repo SKILL.md optimization · claude-deepseek-v4.1-flash[1m] · 5 MCP meta-tools · Zero Python</text>
+  <!-- Header (borderless editorial) -->
+  <text x="16" y="24" class="f" font-size="14" font-weight="700" fill="#F4F4F5">Real Claude Code E2E Benchmarks</text>
+  <text x="16" y="42" class="f" font-size="11" fill="#A1A1AA">SKILL.md before vs. after · claude-deepseek-v4.1-flash[1m] · 5 MCP meta-tools</text>
 
-  <!-- Legend -->
-  <rect x="648" y="24" width="12" height="10" rx="3" fill="#57606A"/>
-  <text x="666" y="33" class="f" font-size="10.8" fill="#8B949E">Baseline (103 lines)</text>
-  <rect x="792" y="24" width="12" height="10" rx="3" fill="#FB923C"/>
-  <text x="810" y="33" class="f" font-size="10.8" font-weight="600" fill="#F0F6FC">Optimized (114 lines)</text>
+  <rect x="668" y="16" width="10" height="8" rx="2.5" fill="#52525B"/>
+  <text x="684" y="24" class="f" font-size="10.8" fill="#A1A1AA">Baseline (103 lines)</text>
+  <rect x="810" y="16" width="10" height="8" rx="2.5" fill="#FB923C"/>
+  <text x="826" y="24" class="f" font-size="10.8" font-weight="600" fill="#F4F4F5">Optimized (114 lines)</text>
 
-  <rect x="26" y="70" width="286" height="168" rx="12" fill="#161B22" stroke="#30363D" stroke-width="1"/>
-  <text x="42" y="94" class="f" font-size="12.2" font-weight="700" fill="#F0F6FC">Wall-Clock Time (s)</text>
-  <line x1="42" y1="104" x2="296" y2="104" stroke="#21262D" stroke-width="1"/>
-  <text x="42" y="123" class="f" font-size="10.8" font-weight="600" fill="#C9D1D9">Task A · 5-slide generate</text>
-  <text x="296" y="123" text-anchor="end" class="m" font-size="10.2" font-weight="700" fill="#34D399">−94.1%</text>
-  <rect x="42" y="130" width="192.0" height="11" rx="5.5" fill="#21262D"/>
-  <rect x="42" y="130" width="189.4" height="11" rx="5.5" fill="#57606A"/>
-  <text x="296" y="139.2" text-anchor="end" class="m" font-size="10.2" fill="#8B949E">118.4 s</text>
-  <rect x="42" y="146" width="192.0" height="11" rx="5.5" fill="#21262D"/>
-  <rect x="42" y="146" width="11.2" height="11" rx="5.5" fill="#FB923C"/>
-  <text x="296" y="155.2" text-anchor="end" class="m" font-size="10.4" font-weight="700" fill="#FB923C">7.0 s</text>
-  <text x="42" y="179" class="f" font-size="10.8" font-weight="600" fill="#C9D1D9">Task B · 20-slide edit</text>
-  <text x="296" y="179" text-anchor="end" class="m" font-size="10.2" font-weight="700" fill="#34D399">−88.6%</text>
-  <rect x="42" y="186" width="192.0" height="11" rx="5.5" fill="#21262D"/>
-  <rect x="42" y="186" width="111.8" height="11" rx="5.5" fill="#57606A"/>
-  <text x="296" y="195.2" text-anchor="end" class="m" font-size="10.2" fill="#8B949E">69.9 s</text>
-  <rect x="42" y="202" width="192.0" height="11" rx="5.5" fill="#21262D"/>
-  <rect x="42" y="202" width="12.8" height="11" rx="5.5" fill="#FB923C"/>
-  <text x="296" y="211.2" text-anchor="end" class="m" font-size="10.4" font-weight="700" fill="#FB923C">8.0 s</text>
-  <rect x="336" y="70" width="286" height="168" rx="12" fill="#161B22" stroke="#30363D" stroke-width="1"/>
-  <text x="352" y="94" class="f" font-size="12.2" font-weight="700" fill="#F0F6FC">MCP Tool Calls</text>
-  <line x1="352" y1="104" x2="606" y2="104" stroke="#21262D" stroke-width="1"/>
-  <text x="352" y="123" class="f" font-size="10.8" font-weight="600" fill="#C9D1D9">Task A · 5-slide generate</text>
-  <text x="606" y="123" text-anchor="end" class="m" font-size="10.2" font-weight="700" fill="#34D399">−96.6%</text>
-  <rect x="352" y="130" width="192.0" height="11" rx="5.5" fill="#21262D"/>
-  <rect x="352" y="130" width="185.6" height="11" rx="5.5" fill="#57606A"/>
-  <text x="606" y="139.2" text-anchor="end" class="m" font-size="10.2" fill="#8B949E">29</text>
-  <rect x="352" y="146" width="192.0" height="11" rx="5.5" fill="#21262D"/>
-  <rect x="352" y="146" width="6.4" height="11" rx="5.5" fill="#FB923C"/>
-  <text x="606" y="155.2" text-anchor="end" class="m" font-size="10.4" font-weight="700" fill="#FB923C">1</text>
-  <text x="352" y="179" class="f" font-size="10.8" font-weight="600" fill="#C9D1D9">Task B · 20-slide edit</text>
-  <text x="606" y="179" text-anchor="end" class="m" font-size="10.2" font-weight="700" fill="#34D399">−91.7%</text>
-  <rect x="352" y="186" width="192.0" height="11" rx="5.5" fill="#21262D"/>
-  <rect x="352" y="186" width="153.6" height="11" rx="5.5" fill="#57606A"/>
-  <text x="606" y="195.2" text-anchor="end" class="m" font-size="10.2" fill="#8B949E">24</text>
-  <rect x="352" y="202" width="192.0" height="11" rx="5.5" fill="#21262D"/>
-  <rect x="352" y="202" width="12.8" height="11" rx="5.5" fill="#FB923C"/>
-  <text x="606" y="211.2" text-anchor="end" class="m" font-size="10.4" font-weight="700" fill="#FB923C">2</text>
-  <rect x="646" y="70" width="286" height="168" rx="12" fill="#161B22" stroke="#30363D" stroke-width="1"/>
-  <text x="662" y="94" class="f" font-size="12.2" font-weight="700" fill="#F0F6FC">Total Input Tokens</text>
-  <line x1="662" y1="104" x2="916" y2="104" stroke="#21262D" stroke-width="1"/>
-  <text x="662" y="123" class="f" font-size="10.8" font-weight="600" fill="#C9D1D9">Task A · 5-slide generate</text>
-  <text x="916" y="123" text-anchor="end" class="m" font-size="10.2" font-weight="700" fill="#34D399">−98.0%</text>
-  <rect x="662" y="130" width="192.0" height="11" rx="5.5" fill="#21262D"/>
-  <rect x="662" y="130" width="188.3" height="11" rx="5.5" fill="#57606A"/>
-  <text x="916" y="139.2" text-anchor="end" class="m" font-size="10.2" fill="#8B949E">882.5k</text>
-  <rect x="662" y="146" width="192.0" height="11" rx="5.5" fill="#21262D"/>
-  <rect x="662" y="146" width="4.5" height="11" rx="5.5" fill="#FB923C"/>
-  <text x="916" y="155.2" text-anchor="end" class="m" font-size="10.4" font-weight="700" fill="#FB923C">17.6k</text>
-  <text x="662" y="179" class="f" font-size="10.8" font-weight="600" fill="#C9D1D9">Task B · 20-slide edit</text>
-  <text x="916" y="179" text-anchor="end" class="m" font-size="10.2" font-weight="700" fill="#34D399">−93.7%</text>
-  <rect x="662" y="186" width="192.0" height="11" rx="5.5" fill="#21262D"/>
-  <rect x="662" y="186" width="88.8" height="11" rx="5.5" fill="#57606A"/>
-  <text x="916" y="195.2" text-anchor="end" class="m" font-size="10.2" fill="#8B949E">416.3k</text>
-  <rect x="662" y="202" width="192.0" height="11" rx="5.5" fill="#21262D"/>
-  <rect x="662" y="202" width="5.6" height="11" rx="5.5" fill="#FB923C"/>
-  <text x="916" y="211.2" text-anchor="end" class="m" font-size="10.4" font-weight="700" fill="#FB923C">26.1k</text>
-  <text x="28" y="263" class="f" font-size="10.5" fill="#6E7681">Source: benchmarks/reports/real-agent-e2e-report.md (Run 2 final · same-repo comparison, not upstream ppt-master)</text>
+  <line x1="16" y1="56" x2="944" y2="56" stroke="#27272A" stroke-width="1"/>
+
+  <text x="16" y="78" class="f" font-size="11.8" font-weight="650" fill="#F4F4F5">Wall-Clock (s)</text>
+  <text x="16" y="102" class="f" font-size="10.6" fill="#A1A1AA">Task A · 5-slide build</text>
+  <text x="296.0" y="102" text-anchor="end" class="m" font-size="10.2" font-weight="600" fill="#34D399">−94.1%</text>
+  <rect x="16" y="109" width="216.0" height="8" rx="4" fill="#181C24"/>
+  <rect x="16" y="109" width="213.1" height="8" rx="4" fill="#52525B"/>
+  <text x="296.0" y="116.5" text-anchor="end" class="m" font-size="10" fill="#A1A1AA">118.4 s</text>
+  <rect x="16" y="122" width="216.0" height="8" rx="4" fill="#181C24"/>
+  <rect x="16" y="122" width="12.6" height="8" rx="4" fill="#FB923C"/>
+  <text x="296.0" y="129.5" text-anchor="end" class="m" font-size="10.2" font-weight="700" fill="#FB923C">7.0 s</text>
+  <text x="16" y="156" class="f" font-size="10.6" fill="#A1A1AA">Task B · 20-slide edit</text>
+  <text x="296.0" y="156" text-anchor="end" class="m" font-size="10.2" font-weight="600" fill="#34D399">−88.6%</text>
+  <rect x="16" y="163" width="216.0" height="8" rx="4" fill="#181C24"/>
+  <rect x="16" y="163" width="125.8" height="8" rx="4" fill="#52525B"/>
+  <text x="296.0" y="170.5" text-anchor="end" class="m" font-size="10" fill="#A1A1AA">69.9 s</text>
+  <rect x="16" y="176" width="216.0" height="8" rx="4" fill="#181C24"/>
+  <rect x="16" y="176" width="14.4" height="8" rx="4" fill="#FB923C"/>
+  <text x="296.0" y="183.5" text-anchor="end" class="m" font-size="10.2" font-weight="700" fill="#FB923C">8.0 s</text>
+  <text x="340" y="78" class="f" font-size="11.8" font-weight="650" fill="#F4F4F5">MCP Calls</text>
+  <text x="340" y="102" class="f" font-size="10.6" fill="#A1A1AA">Task A · 5-slide build</text>
+  <text x="620.0" y="102" text-anchor="end" class="m" font-size="10.2" font-weight="600" fill="#34D399">−96.6%</text>
+  <rect x="340" y="109" width="216.0" height="8" rx="4" fill="#181C24"/>
+  <rect x="340" y="109" width="208.8" height="8" rx="4" fill="#52525B"/>
+  <text x="620.0" y="116.5" text-anchor="end" class="m" font-size="10" fill="#A1A1AA">29</text>
+  <rect x="340" y="122" width="216.0" height="8" rx="4" fill="#181C24"/>
+  <rect x="340" y="122" width="7.2" height="8" rx="4" fill="#FB923C"/>
+  <text x="620.0" y="129.5" text-anchor="end" class="m" font-size="10.2" font-weight="700" fill="#FB923C">1</text>
+  <text x="340" y="156" class="f" font-size="10.6" fill="#A1A1AA">Task B · 20-slide edit</text>
+  <text x="620.0" y="156" text-anchor="end" class="m" font-size="10.2" font-weight="600" fill="#34D399">−91.7%</text>
+  <rect x="340" y="163" width="216.0" height="8" rx="4" fill="#181C24"/>
+  <rect x="340" y="163" width="172.8" height="8" rx="4" fill="#52525B"/>
+  <text x="620.0" y="170.5" text-anchor="end" class="m" font-size="10" fill="#A1A1AA">24</text>
+  <rect x="340" y="176" width="216.0" height="8" rx="4" fill="#181C24"/>
+  <rect x="340" y="176" width="14.4" height="8" rx="4" fill="#FB923C"/>
+  <text x="620.0" y="183.5" text-anchor="end" class="m" font-size="10.2" font-weight="700" fill="#FB923C">2</text>
+  <text x="664" y="78" class="f" font-size="11.8" font-weight="650" fill="#F4F4F5">Input Tokens</text>
+  <text x="664" y="102" class="f" font-size="10.6" fill="#A1A1AA">Task A · 5-slide build</text>
+  <text x="944.0" y="102" text-anchor="end" class="m" font-size="10.2" font-weight="600" fill="#34D399">−98.0%</text>
+  <rect x="664" y="109" width="216.0" height="8" rx="4" fill="#181C24"/>
+  <rect x="664" y="109" width="211.8" height="8" rx="4" fill="#52525B"/>
+  <text x="944.0" y="116.5" text-anchor="end" class="m" font-size="10" fill="#A1A1AA">882.5k</text>
+  <rect x="664" y="122" width="216.0" height="8" rx="4" fill="#181C24"/>
+  <rect x="664" y="122" width="4.5" height="8" rx="4" fill="#FB923C"/>
+  <text x="944.0" y="129.5" text-anchor="end" class="m" font-size="10.2" font-weight="700" fill="#FB923C">17.6k</text>
+  <text x="664" y="156" class="f" font-size="10.6" fill="#A1A1AA">Task B · 20-slide edit</text>
+  <text x="944.0" y="156" text-anchor="end" class="m" font-size="10.2" font-weight="600" fill="#34D399">−93.7%</text>
+  <rect x="664" y="163" width="216.0" height="8" rx="4" fill="#181C24"/>
+  <rect x="664" y="163" width="99.9" height="8" rx="4" fill="#52525B"/>
+  <text x="944.0" y="170.5" text-anchor="end" class="m" font-size="10" fill="#A1A1AA">416.3k</text>
+  <rect x="664" y="176" width="216.0" height="8" rx="4" fill="#181C24"/>
+  <rect x="664" y="176" width="6.3" height="8" rx="4" fill="#FB923C"/>
+  <text x="944.0" y="183.5" text-anchor="end" class="m" font-size="10.2" font-weight="700" fill="#FB923C">26.1k</text>
+  <text x="16" y="220" class="f" font-size="10.2" fill="#71717A">Source: benchmarks/reports/real-agent-e2e-report.md (Run 2 final · same-repo, not upstream ppt-master)</text>
 </svg>
