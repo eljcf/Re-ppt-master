@@ -4,12 +4,12 @@
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="./assets/wordmark_dark.svg" />
     <source media="(prefers-color-scheme: light)" srcset="./assets/wordmark.svg" />
-    <img src="./assets/wordmark.svg" alt="re-ppt-master" width="340" />
+    <img src="./assets/wordmark.svg" alt="Re-ppt-master" width="356" />
   </picture>
 </h1>
 
-[![CI](https://img.shields.io/github/actions/workflow/status/eljcf/re-ppt-master/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/eljcf/re-ppt-master/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/eljcf/re-ppt-master?style=flat-square&color=EA580C&label=Release)](https://github.com/eljcf/re-ppt-master/releases)
+[![CI](https://img.shields.io/github/actions/workflow/status/eljcf/Re-ppt-master/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/eljcf/Re-ppt-master/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/eljcf/Re-ppt-master?style=flat-square&color=EA580C&label=Release)](https://github.com/eljcf/Re-ppt-master/releases)
 [![Node.js 20+](https://img.shields.io/badge/Node.js-20%2B-334155?style=flat-square&logo=nodedotjs&logoColor=white)](https://nodejs.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-10B981?style=flat-square)](./LICENSE)
 
@@ -36,18 +36,18 @@ Requires **Node.js 20+** and [`pnpm`](https://pnpm.io/). Installs directly from 
 ### One-prompt AI Agent install
 
 ```text
-Install https://github.com/eljcf/re-ppt-master and configure the plugin or MCP server for your current platform.
+Install https://github.com/eljcf/Re-ppt-master and configure the plugin or MCP server for your current platform.
 ```
 
 ### Manual install
 
 | Platform | Command |
 | :--- | :--- |
-| **Antigravity** | `agy plugin install https://github.com/eljcf/re-ppt-master` |
-| **DeepSeek Harness (`dsh`)** | Desktop: `https://github.com/eljcf/re-ppt-master`; CLI: `dsh plugin --profile web add https://github.com/eljcf/re-ppt-master` |
-| **Claude Code** | `claude plugin marketplace add eljcf/re-ppt-master` → `claude plugin install re-ppt-master@re-ppt-master` |
-| **OpenAI Codex** | `codex plugin marketplace add https://github.com/eljcf/re-ppt-master.git` → `codex plugin add re-ppt-master@re-ppt-master` |
-| **Cursor** | `git clone https://github.com/eljcf/re-ppt-master.git ~/.cursor/plugins/local/re-ppt-master` |
+| **Antigravity** | `agy plugin install https://github.com/eljcf/Re-ppt-master` |
+| **DeepSeek Harness (`dsh`)** | Desktop: `https://github.com/eljcf/Re-ppt-master`; CLI: `dsh plugin --profile web add https://github.com/eljcf/Re-ppt-master` |
+| **Claude Code** | `claude plugin marketplace add eljcf/Re-ppt-master` → `claude plugin install re-ppt-master@re-ppt-master` |
+| **OpenAI Codex** | `codex plugin marketplace add https://github.com/eljcf/Re-ppt-master.git` → `codex plugin add re-ppt-master@re-ppt-master` |
+| **Cursor** | `git clone https://github.com/eljcf/Re-ppt-master.git ~/.cursor/plugins/local/re-ppt-master` |
 
 > Only Claude Code has been live E2E-tested so far; manifests for the other 4 hosts are bundled and pending live verification. See [`docs/agent-integration.md`](./docs/agent-integration.md) for details.
 
@@ -73,7 +73,7 @@ Install https://github.com/eljcf/re-ppt-master and configure the plugin or MCP s
 - **Version check & update prompt**:
 
 ```text
-Check my locally installed re-ppt-master version (re-ppt --version or plugin.json), compare it against the latest release on https://github.com/eljcf/re-ppt-master, and update it for my current platform if outdated.
+Check my locally installed re-ppt-master version (re-ppt --version or plugin.json), compare it against the latest release on https://github.com/eljcf/Re-ppt-master, and update it for my current platform if outdated.
 ```
 
 </details>
@@ -125,7 +125,7 @@ The MCP server follows the Code Mode pattern, exposing strictly 5 meta-tools map
 ### CLI workflow
 
 ```bash
-git clone https://github.com/eljcf/re-ppt-master.git && cd re-ppt-master
+git clone https://github.com/eljcf/Re-ppt-master.git && cd Re-ppt-master
 pnpm install && pnpm build
 # macOS / Linux interactive shell; on Windows call node skills/re-ppt-master/scripts/re-ppt.mjs
 alias re-ppt="node $PWD/skills/re-ppt-master/scripts/re-ppt.mjs"

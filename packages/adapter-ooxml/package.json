@@ -8,12 +8,12 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/eljcf/re-ppt-master.git",
+    "url": "https://github.com/eljcf/Re-ppt-master.git",
     "directory": "packages/adapter-ooxml"
   },
-  "homepage": "https://github.com/eljcf/re-ppt-master#readme",
+  "homepage": "https://github.com/eljcf/Re-ppt-master#readme",
   "bugs": {
-    "url": "https://github.com/eljcf/re-ppt-master/issues"
+    "url": "https://github.com/eljcf/Re-ppt-master/issues"
   },
   "keywords": [
     "pptx",

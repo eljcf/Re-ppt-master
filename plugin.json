@@ -8,7 +8,7 @@
     "name": "eljcf",
     "url": "https://github.com/eljcf"
   },
-  "repository": "https://github.com/eljcf/re-ppt-master",
+  "repository": "https://github.com/eljcf/Re-ppt-master",
   "suggestedPrompts": [
     "Inspect this .pptx and summarize every slide's structure, shapes, tables, and charts",
     "Batch edit this .pptx in place: replace 2025 Q4 with 2026 Q1 on slides 1-10 and unify heading styles, keeping untouched slides and SmartArt byte-identical",

@@ -4,12 +4,12 @@
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="./assets/wordmark_dark.svg" />
     <source media="(prefers-color-scheme: light)" srcset="./assets/wordmark.svg" />
-    <img src="./assets/wordmark.svg" alt="re-ppt-master" width="340" />
+    <img src="./assets/wordmark.svg" alt="Re-ppt-master" width="356" />
   </picture>
 </h1>
 
-[![CI](https://img.shields.io/github/actions/workflow/status/eljcf/re-ppt-master/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/eljcf/re-ppt-master/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/eljcf/re-ppt-master?style=flat-square&color=EA580C&label=Release)](https://github.com/eljcf/re-ppt-master/releases)
+[![CI](https://img.shields.io/github/actions/workflow/status/eljcf/Re-ppt-master/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/eljcf/Re-ppt-master/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/eljcf/Re-ppt-master?style=flat-square&color=EA580C&label=Release)](https://github.com/eljcf/Re-ppt-master/releases)
 [![Node.js 20+](https://img.shields.io/badge/Node.js-20%2B-334155?style=flat-square&logo=nodedotjs&logoColor=white)](https://nodejs.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-10B981?style=flat-square)](./LICENSE)
 
@@ -36,18 +36,18 @@
 ### 一句话交给 AI Agent 安装
 
 ```text
-帮我安装 https://github.com/eljcf/re-ppt-master ，根据你当前的平台自动配置好插件或 MCP 服务。
+帮我安装 https://github.com/eljcf/Re-ppt-master ，根据你当前的平台自动配置好插件或 MCP 服务。
 ```
 
 ### 手动安装
 
 | 平台 | 命令 |
 | :--- | :--- |
-| **Antigravity** | `agy plugin install https://github.com/eljcf/re-ppt-master` |
-| **DeepSeek Harness (`dsh`)** | 桌面端填 `https://github.com/eljcf/re-ppt-master`；CLI：`dsh plugin --profile web add https://github.com/eljcf/re-ppt-master` |
-| **Claude Code** | `claude plugin marketplace add eljcf/re-ppt-master` → `claude plugin install re-ppt-master@re-ppt-master` |
-| **OpenAI Codex** | `codex plugin marketplace add https://github.com/eljcf/re-ppt-master.git` → `codex plugin add re-ppt-master@re-ppt-master` |
-| **Cursor** | `git clone https://github.com/eljcf/re-ppt-master.git ~/.cursor/plugins/local/re-ppt-master` |
+| **Antigravity** | `agy plugin install https://github.com/eljcf/Re-ppt-master` |
+| **DeepSeek Harness (`dsh`)** | 桌面端填 `https://github.com/eljcf/Re-ppt-master`；CLI：`dsh plugin --profile web add https://github.com/eljcf/Re-ppt-master` |
+| **Claude Code** | `claude plugin marketplace add eljcf/Re-ppt-master` → `claude plugin install re-ppt-master@re-ppt-master` |
+| **OpenAI Codex** | `codex plugin marketplace add https://github.com/eljcf/Re-ppt-master.git` → `codex plugin add re-ppt-master@re-ppt-master` |
+| **Cursor** | `git clone https://github.com/eljcf/Re-ppt-master.git ~/.cursor/plugins/local/re-ppt-master` |
 
 > 当前仅 Claude Code 完成实机 E2E，其余 4 个平台已内置清单、待实机验证；完整配置见 [`docs/agent-integration.md`](./docs/agent-integration.md)。
 
@@ -73,7 +73,7 @@
 - **版本检查与更新提示词**：
 
 ```text
-检查我本地安装的 re-ppt-master 版本（re-ppt --version 或插件目录 plugin.json），对比 https://github.com/eljcf/re-ppt-master 最新版本号；如版本落后，按当前平台方式更新到最新版。
+检查我本地安装的 re-ppt-master 版本（re-ppt --version 或插件目录 plugin.json），对比 https://github.com/eljcf/Re-ppt-master 最新版本号；如版本落后，按当前平台方式更新到最新版。
 ```
 
 </details>
@@ -125,7 +125,7 @@ MCP Server 遵循 Code Mode 范式，仅暴露严格 5 个元工具，与 CLI �
 ### CLI 端到端闭环
 
 ```bash
-git clone https://github.com/eljcf/re-ppt-master.git && cd re-ppt-master
+git clone https://github.com/eljcf/Re-ppt-master.git && cd Re-ppt-master
 pnpm install && pnpm build
 # macOS / Linux 交互 shell；Windows 请直接运行 node skills/re-ppt-master/scripts/re-ppt.mjs
 alias re-ppt="node $PWD/skills/re-ppt-master/scripts/re-ppt.mjs"

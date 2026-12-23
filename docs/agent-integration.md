@@ -33,11 +33,11 @@
 
 | 平台 | 安装命令 |
 | :--- | :--- |
-| **Antigravity** | `agy plugin install https://github.com/eljcf/re-ppt-master` |
-| **DeepSeek Harness (`dsh`)** | 桌面端填 `https://github.com/eljcf/re-ppt-master`；CLI 用 `dsh plugin --profile web add https://github.com/eljcf/re-ppt-master` |
-| **Claude Code** | `claude plugin marketplace add eljcf/re-ppt-master` → `claude plugin install re-ppt-master@re-ppt-master` |
-| **OpenAI Codex** | `codex plugin marketplace add https://github.com/eljcf/re-ppt-master.git` → `codex plugin add re-ppt-master@re-ppt-master` |
-| **Cursor** | `git clone https://github.com/eljcf/re-ppt-master.git ~/.cursor/plugins/local/re-ppt-master` |
+| **Antigravity** | `agy plugin install https://github.com/eljcf/Re-ppt-master` |
+| **DeepSeek Harness (`dsh`)** | 桌面端填 `https://github.com/eljcf/Re-ppt-master`；CLI 用 `dsh plugin --profile web add https://github.com/eljcf/Re-ppt-master` |
+| **Claude Code** | `claude plugin marketplace add eljcf/Re-ppt-master` → `claude plugin install re-ppt-master@re-ppt-master` |
+| **OpenAI Codex** | `codex plugin marketplace add https://github.com/eljcf/Re-ppt-master.git` → `codex plugin add re-ppt-master@re-ppt-master` |
+| **Cursor** | `git clone https://github.com/eljcf/Re-ppt-master.git ~/.cursor/plugins/local/re-ppt-master` |
 
 ---
 
@@ -46,7 +46,7 @@
 先克隆仓库（可选提前 `pnpm install && pnpm build`；未提前构建时 `bootstrap-run.mjs` 也会在首次启动自动完成）：
 
 ```bash
-git clone https://github.com/eljcf/re-ppt-master.git
+git clone https://github.com/eljcf/Re-ppt-master.git
 ```
 
 ### Claude Code / Cursor / Antigravity / Windsurf（JSON）

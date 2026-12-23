@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="388" height="72" viewBox="0 0 388 72" fill="none" role="img" aria-label="re-ppt-master">
+<svg xmlns="http://www.w3.org/2000/svg" width="406" height="72" viewBox="0 0 406 72" fill="none" role="img" aria-label="Re-ppt-master">
   <defs>
     <linearGradient id="wm_dark_spine" x1="46" y1="36" x2="92" y2="220" gradientUnits="userSpaceOnUse">
       <stop offset="0%" stop-color="#FB923C"/>
@@ -37,5 +37,5 @@
     </g>
   </g>
 
-  <text x="82" y="51" class="wm" font-size="45" font-weight="650" fill="#F4F4F5" letter-spacing="-0.025em">re-ppt-master</text>
+  <text x="82" y="51" class="wm" font-size="45" font-weight="650" fill="#F4F4F5" letter-spacing="-0.025em">Re-ppt-master</text>
 </svg>
